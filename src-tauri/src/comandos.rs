@@ -714,6 +714,17 @@ pub fn excluir_trabalho(
     })
 }
 
+/// Registra o caminho até o disparo, inclusive falhas anteriores ao SQL Server.
+#[tauri::command]
+pub fn registrar_janela_trabalho(trabalho_id: String, fase: String, erro: Option<String>) {
+    let detalhe = format!("{trabalho_id}: {fase}");
+    if let Some(erro) = erro {
+        registro::erro("janela_trabalho", format!("{detalhe}: {erro}"));
+    } else {
+        registro::informacao("janela_trabalho", detalhe);
+    }
+}
+
 /// Manda o Agent rodar o trabalho, opcionalmente a partir de uma etapa.
 ///
 /// O comando **agenda** a execução e volta na hora: quem executa é o serviço, e

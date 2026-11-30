@@ -140,6 +140,7 @@ fn main() {
             comandos::renomear_trabalho,
             comandos::excluir_trabalho,
             comandos::iniciar_trabalho,
+            comandos::registrar_janela_trabalho,
             comandos::parar_trabalho,
             comandos::execucao_do_trabalho,
             comandos::desconectar,

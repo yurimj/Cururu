@@ -40,6 +40,7 @@ export async function abrirDialogoDeExecucao(
   trabalho: { id: string; nome: string },
   etapa: string | null,
 ): Promise<api.ExecucaoDoTrabalho | null> {
+  void api.registrarJanelaTrabalho(trabalho.id, "abrindo acompanhamento");
   const rotulo = `execucao-trabalho-${crypto.randomUUID()}`;
   const parametros = new URLSearchParams({ sessaoId, id: trabalho.id, nome: trabalho.nome });
   if (etapa !== null) parametros.set("etapa", etapa);
@@ -65,6 +66,9 @@ export async function abrirDialogoDeExecucao(
       maximizable: false,
     });
     return await new Promise((resolver, rejeitar) => {
+      void janela.once("tauri://created", () => {
+        void api.registrarJanelaTrabalho(trabalho.id, "janela criada");
+      }).catch(rejeitar);
       void janela.once("tauri://error", ({ payload }) => rejeitar(payload)).catch(rejeitar);
       void resultado.then(resolver);
     });
@@ -85,11 +89,13 @@ export async function montarJanelaDeExecucao(): Promise<void> {
   document.body.append(tela.caixa);
   if (!isTauri()) return;
 
+  void api.registrarJanelaTrabalho(id, "página de acompanhamento pronta");
   const janela = getCurrentWindow();
   let ultima: api.ExecucaoDoTrabalho | null = null;
   let acompanhando = true;
   await janela.onCloseRequested(async () => {
     acompanhando = false;
+    void api.registrarJanelaTrabalho(id, "fechamento solicitado");
     try {
       await janela.emitTo("main", janela.label, ultima);
     } catch (erro) {
@@ -143,6 +149,7 @@ async function acompanhar(
 ): Promise<void> {
   let anterior = 0;
   try {
+    void api.registrarJanelaTrabalho(trabalho.id, "consultando estado antes do disparo");
     const antes = await api.execucaoDoTrabalho(sessaoId, trabalho.id);
     if (!observador.ativo()) return;
     anterior = antes.instancia;
@@ -164,6 +171,7 @@ async function acompanhar(
 
   if (!observador.ativo()) return;
   try {
+    void api.registrarJanelaTrabalho(trabalho.id, "solicitando disparo");
     await api.iniciarTrabalho(sessaoId, trabalho.id, etapa ?? undefined);
   } catch (erro) {
     tela.situacao.textContent = t("trabalho nao iniciou");

@@ -739,20 +739,26 @@ export class ArvoreDeObjetos {
     if (!sessaoId) return;
     let etapa: string | null;
     try {
+      void api.registrarJanelaTrabalho(trabalho.id, "carregando etapas");
       const detalhe = await comIndicadorDeAbertura(trabalho.nome, () =>
         api.detalheDoTrabalho(sessaoId, trabalho.id),
       );
       etapa = await abrirDialogoIniciarNaEtapa(trabalho.nome, detalhe.etapas);
     } catch (erro) {
+      void api.registrarJanelaTrabalho(trabalho.id, "falha na seleção de etapa", erro);
       this.ligacoes.aoRelatar(api.mensagemDeErro(erro), true);
       return;
     }
-    if (etapa === null) return;
+    if (etapa === null) {
+      void api.registrarJanelaTrabalho(trabalho.id, "seleção cancelada");
+      return;
+    }
 
     let execucao: api.ExecucaoDoTrabalho | null;
     try {
       execucao = await abrirDialogoDeExecucao(sessaoId, trabalho, etapa);
     } catch (erro) {
+      void api.registrarJanelaTrabalho(trabalho.id, "falha ao abrir acompanhamento", erro);
       this.ligacoes.aoRelatar(api.mensagemDeErro(erro), true);
       return;
     }

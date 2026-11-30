@@ -148,21 +148,18 @@ pub fn pagina_carregada(inicio: Instant) {
     if CARREGADA.swap(true, Ordering::SeqCst) {
         return;
     }
-    liberar_versao();
     registro::informacao(
         "aplicativo",
         format!("página carregada em {} ms", inicio.elapsed().as_millis()),
     );
 }
 
-/// Tira a [`VARIAVEL`] do ambiente depois que a página carregou.
-///
-/// O carregador já a leu, e quem este processo abrir daqui em diante não pode
-/// herdá-la: o instalador de uma atualização reabre o Cururu ao terminar, e a
-/// versão velha sai do disco assim que ninguém mais a usa.
-fn liberar_versao() {
-    if FIXADA.swap(false, Ordering::SeqCst) {
-        std::env::remove_var(VARIAVEL);
+/// Mantém a versão para todas as janelas, mas não a transmite ao instalador.
+/// Cada nova webview volta a consultar o ambiente: apagá-lo após a primeira
+/// página fazia o acompanhamento do Agent tentar usar outro runtime.
+pub fn preparar_instalador(comando: &mut std::process::Command) {
+    if FIXADA.load(Ordering::SeqCst) {
+        comando.env_remove(VARIAVEL);
     }
 }
 
@@ -252,6 +249,43 @@ mod testes {
     };
 
     const RUNTIME: &str = r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application";
+
+    #[test]
+    fn runtime_permanece_para_outras_janelas_sem_passar_ao_instalador() {
+        // Isola ambiente e flags dos demais testes, que rodam em paralelo.
+        const MARCADOR: &str = "CURURU_TESTE_AMBIENTE_WEBVIEW";
+        if std::env::var_os(MARCADOR).is_none() {
+            let saida = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "webview::testes::runtime_permanece_para_outras_janelas_sem_passar_ao_instalador",
+                ])
+                .env(MARCADOR, "1")
+                .env(VARIAVEL, r"C:\runtime-ficticio\webview2")
+                .output()
+                .unwrap();
+            assert!(saida.status.success(), "{}", String::from_utf8_lossy(&saida.stdout));
+            return;
+        }
+
+        let pasta = std::env::var_os(VARIAVEL).unwrap();
+        FIXADA.store(true, Ordering::SeqCst);
+        pagina_carregada(Instant::now());
+        pagina_carregada(Instant::now());
+        assert_eq!(std::env::var_os(VARIAVEL), Some(pasta));
+        assert!(FIXADA.load(Ordering::SeqCst));
+
+        let mut instalador = std::process::Command::new("instalador-ficticio.exe");
+        preparar_instalador(&mut instalador);
+        assert!(instalador.get_envs().any(|(nome, valor)| nome == VARIAVEL && valor.is_none()));
+        assert!(std::env::var_os(VARIAVEL).is_some());
+
+        // Uma escolha explícita de quem abriu o aplicativo continua valendo.
+        FIXADA.store(false, Ordering::SeqCst);
+        let mut explicito = std::process::Command::new("instalador-ficticio.exe");
+        preparar_instalador(&mut explicito);
+        assert!(!explicito.get_envs().any(|(nome, _)| nome == VARIAVEL));
+    }
 
     fn executavel(versao: &str) -> PathBuf {
         Path::new(RUNTIME).join(versao).join("msedgewebview2.exe")

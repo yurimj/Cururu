@@ -13,6 +13,10 @@ ler; parágrafos como este ficam de fora dela.
 As versões anteriores à 0.1.4 foram reconstruídas a partir do histórico do
 repositório, porque a tela de Versões só passou a existir na 0.1.4.
 
+## 0.1.109 — 30/11/2026
+
+- **Janela de execução de jobs do SQL Server.** Mantém o mesmo runtime do WebView2 nas janelas de acompanhamento, evitando o conflito com versões instaladas diferentes. A abertura, a inicialização e as falhas da janela passam a ser registradas no log.
+
 ## 0.1.108 — 27/11/2026
 
 - **Execução manual de alertas pausados.** O menu do botão direito permite executar uma regra mesmo desativada, incluindo o envio ao Teams quando configurado, sem retomar o agendamento automático.

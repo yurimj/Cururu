@@ -376,6 +376,21 @@ export function estadoDoAgente(sessaoId: string): Promise<EstadoDoAgente> {
   return invoke("estado_do_agente", { sessaoId });
 }
 
+/** Diagnóstico da janela, sem incluir comandos SQL nem dados das etapas. */
+export async function registrarJanelaTrabalho(
+  trabalhoId: string,
+  fase: string,
+  erro?: unknown,
+): Promise<void> {
+  try {
+    await invoke("registrar_janela_trabalho", {
+      trabalhoId, fase, erro: erro === undefined ? null : mensagemDeErro(erro),
+    });
+  } catch (falha) {
+    console.error("Falha ao registrar janela de trabalho", falha);
+  }
+}
+
 export function listarTrabalhos(sessaoId: string): Promise<Trabalho[]> {
   return invoke("listar_trabalhos", { sessaoId });
 }

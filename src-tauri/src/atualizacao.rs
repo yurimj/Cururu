@@ -25,8 +25,6 @@ use windows_sys::Win32::Networking::WinHttp::{
     WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_FLAG_NUMBER64,
     WINHTTP_QUERY_STATUS_CODE,
 };
-use windows_sys::Win32::UI::Shell::ShellExecuteW;
-use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 use crate::erro::{Erro, Resultado};
 use crate::registro;
@@ -44,9 +42,6 @@ const SERVIDORES_ACEITOS: [&str; 2] = ["github.com", "githubusercontent.com"];
 /// Tempos limite em milissegundos: resolução de nome, conexão, envio e
 /// recepção. O de recepção é largo porque o instalador passa de 100 MB.
 const LIMITES: (i32, i32, i32, i32) = (15_000, 15_000, 30_000, 120_000);
-
-/// Valor a partir do qual `ShellExecuteW` considera a chamada bem-sucedida.
-const SUCESSO_MINIMO: isize = 32;
 
 /// Caminho do instalador já baixado nesta execução.
 ///
@@ -191,29 +186,13 @@ pub fn instalar() -> Resultado<()> {
         )));
     }
 
-    let operacao = para_utf16("open");
-    let alvo = para_utf16(&caminho.display().to_string());
-
-    // SEGURANÇA: os dois vetores vivem até o fim da chamada e terminam em zero,
-    // como a API exige. A janela-pai nula abre o instalador sem dono, para ele
-    // sobreviver ao fechamento do Cururu, que vem logo em seguida.
-    let retorno = unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            operacao.as_ptr(),
-            alvo.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-
-    if (retorno as isize) <= SUCESSO_MINIMO {
-        return Err(Erro::novo(format!(
-            "não foi possível iniciar o instalador (código {})",
-            retorno as isize
-        )));
-    }
+    // O instalador é por usuário, sem elevação. Um ambiente próprio evita
+    // herdar o runtime do Cururu antigo sem mudar o das janelas ainda abertas.
+    let mut comando = std::process::Command::new(&caminho);
+    crate::webview::preparar_instalador(&mut comando);
+    comando.spawn().map_err(|erro| {
+        Erro::novo(format!("não foi possível iniciar o instalador: {erro}"))
+    })?;
 
     registro::informacao("atualizacao", format!("instalador iniciado: {}", caminho.display()));
     Ok(())
