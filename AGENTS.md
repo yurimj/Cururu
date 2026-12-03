@@ -98,7 +98,7 @@ Também se revisa o log:
 O Cururu é entregue de duas formas, que servem a momentos diferentes:
 
 1. **Pasta portátil** — `cururu.exe` junto com as pastas `instantclient/` e `webview2/` (WebView2 Fixed Version). Copiar a pasta para um disco local e executar deve bastar, sem instalar WebView2. Para preparar a distribuição completa e o ZIP limpo, use `ferramentas/preparar-portatil.ps1`, que compila com `--no-bundle`. Nunca envie o diretório de build inteiro.
-2. **Instalador** — `Cururu_<versão>_x64-setup.exe`, gerado **somente quando o usuário pedir** e publicado no repositório de releases. Instala na pasta do usuário, sem exigir Administrador, e leva o Instant Client junto.
+2. **Instalador** — `Cururu_<versão>_x64-setup.exe`, gerado **somente quando o usuário pedir** e publicado nas **Releases do repositório `yurimj/Cururu`**. Instala na pasta do usuário, sem exigir Administrador, e leva o Instant Client junto.
 
 **Proibição de gerar instalador sem pedido:** não deve ser criado, recompilado nem atualizado qualquer instalador (`setup.exe`, NSIS, MSI ou equivalente), a menos que o usuário peça **explicitamente** por um instalador. Um pedido para "gerar o executável", "gerar um novo `.exe`" ou concluir uma modificação autoriza somente o build portátil de **`src-tauri/target/release/cururu.exe`** e **não** autoriza empacotamento. O build rotineiro deve usar a opção **`--no-bundle`**:
 
@@ -131,6 +131,10 @@ Ao incrementar, a mesma versão precisa constar em **cinco arquivos**: `package.
 A versão nova também recebe a sua seção em **[versoes.md](versoes.md)**, que é o conteúdo da tela **Versões** (requisito 29). Uma entrega só está concluída depois que o build termina e esses artefatos são conferidos.
 
 ### Onde o instalador é publicado
+
+**Destino obrigatório de toda publicação: [Releases de `yurimj/Cururu`](https://github.com/yurimj/Cururu/releases). Nunca publicar no repositório `Cururu-releases` (`yurimj/Cururu-releases`), nem criar ou atualizar releases e anexos nele.** Esta regra vale para publicação manual, scripts e GitHub Actions, incluindo instaladores, pacotes portáteis, checksums e atestações. Exemplos ou configurações antigas que apontem para `Cururu-releases` devem ser corrigidos para `yurimj/Cururu` antes de publicar.
+
+**Exceção única de migração, autorizada em 27/11/2026:** publicar em `yurimj/Cururu-releases` somente a versão final de transição `v0.1.108`, reutilizando sem alterações o instalador e os arquivos de verificação já publicados em `yurimj/Cururu`. Esse instalador muda a consulta de atualização dos usuários antigos para `yurimj/Cururu`. Depois dessa publicação, não publicar novas versões em `Cururu-releases`; todas as atualizações seguintes ficam exclusivamente nas Releases de `yurimj/Cururu`.
 
 O instalador e o código-fonte ficam no mesmo repositório público, **[github.com/yurimj/Cururu](https://github.com/yurimj/Cururu)**. A publicação pelo GitHub Actions, o checksum SHA-256 e a atestação de origem estão descritos em [PUBLICACAO.md](PUBLICACAO.md).
 

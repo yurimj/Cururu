@@ -438,6 +438,21 @@ const TEXTOS = {
     en: "Objects listed at a time: enter a whole number from {minimo} to {maximo}.",
     es: "Objetos listados por vez: indique un número entero de {minimo} a {maximo}.",
   },
+  "carregar todas as linhas": {
+    "pt-BR": "Carregar tudo (sem limite)",
+    en: "Load all (unlimited)",
+    es: "Cargar todo (sin límite)",
+  },
+  "linhas por vez ajuda": {
+    "pt-BR": "Quantidade inicial de linhas por bloco nas consultas e na aba Dados. Padrão: {padrao}.",
+    en: "Initial number of rows per batch in queries and the Data tab. Default: {padrao}.",
+    es: "Cantidad inicial de filas por bloque en las consultas y la pestaña Datos. Predeterminado: {padrao}.",
+  },
+  "linhas por vez invalido": {
+    "pt-BR": "Linhas por vez: informe um número inteiro a partir de {minimo}.",
+    en: "Rows at a time: enter a whole number of at least {minimo}.",
+    es: "Filas por vez: indique un número entero a partir de {minimo}.",
+  },
   "configuracoes": {
     "pt-BR": "Configurações",
     en: "Settings",

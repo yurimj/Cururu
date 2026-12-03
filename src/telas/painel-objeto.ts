@@ -1,3 +1,4 @@
+import { opcoesDeConsulta } from "../opcoes-consulta";
 /**
  * Visualizador de tabela: dados, DDL e estrutura no mesmo documento.
  *
@@ -23,7 +24,6 @@ import { EditorSql } from "./editor-sql";
 import { Grid } from "./grid";
 import { copiarInsertParaClipboard } from "./script-insert";
 
-const FETCH_PADRAO = 50;
 
 export type AbaDoObjeto = "dados" | "ddl" | "estrutura";
 
@@ -192,9 +192,9 @@ export class PainelDeObjeto {
     const rotulo = document.createElement("label");
     rotulo.textContent = t("linhas por vez");
     this.campoFetch.type = "number";
-    this.campoFetch.value = String(FETCH_PADRAO);
+    this.campoFetch.value = String(opcoesDeConsulta().linhasPorVez);
+    this.campoFetch.disabled = opcoesDeConsulta().carregarTudo;
     this.campoFetch.min = "1";
-    this.campoFetch.max = "10000";
     this.campoFetch.title = t("ajuda linhas por vez");
     rotulo.append(this.campoFetch);
     barra.append(espaco, rotulo);
@@ -456,8 +456,9 @@ export class PainelDeObjeto {
   }
 
   private get tamanhoDoFetch(): number {
+    if (opcoesDeConsulta().carregarTudo) return 0;
     const valor = Number(this.campoFetch.value);
-    return Number.isFinite(valor) && valor > 0 ? Math.min(valor, 10000) : FETCH_PADRAO;
+    return Number.isSafeInteger(valor) && valor > 0 ? valor : opcoesDeConsulta().linhasPorVez;
   }
 }
 

@@ -1487,7 +1487,7 @@ pub fn executar_sql(
     texto: String,
     modo_script: bool,
     binds: Vec<(String, String)>,
-    tamanho_do_fetch: u32,
+    tamanho_do_fetch: u64,
     sessoes: State<'_, Sessoes>,
     cursores: State<'_, Cursores>,
 ) -> Resultado<Vec<execucao::ResultadoDaExecucao>> {
@@ -1543,7 +1543,7 @@ pub fn executar_sql(
                 &sessao_id,
                 comandos,
                 binds,
-                tamanho_do_fetch as usize,
+                if tamanho_do_fetch == 0 { usize::MAX } else { tamanho_do_fetch as usize },
                 !modo_script,
             )
         });
@@ -1581,7 +1581,7 @@ pub fn executar_sql(
                     &cursores,
                     comando,
                     &binds,
-                    tamanho_do_fetch as usize,
+                    if tamanho_do_fetch == 0 { usize::MAX } else { tamanho_do_fetch as usize },
                     !modo_script,
                 ) {
                     Ok(resultado) => resultados.push(resultado),
@@ -1670,16 +1670,16 @@ pub fn executar_sql(
 #[tauri::command(async)]
 pub fn buscar_mais_linhas(
     cursor_id: String,
-    quantidade: u32,
+    quantidade: u64,
     sessoes: State<'_, Sessoes>,
     cursores: State<'_, Cursores>,
 ) -> Resultado<execucao::BlocoDeLinhas> {
     if let Some(sessao) = sessao_do_cursor(&cursor_id, &sessoes) {
         return sessao
             .sqlserver()?
-            .buscar_mais(&cursor_id, quantidade as usize);
+            .buscar_mais(&cursor_id, if quantidade == 0 { usize::MAX } else { quantidade as usize });
     }
-    cursores.buscar_mais(&cursor_id, quantidade as usize)
+    cursores.buscar_mais(&cursor_id, if quantidade == 0 { usize::MAX } else { quantidade as usize })
 }
 
 #[tauri::command(async)]

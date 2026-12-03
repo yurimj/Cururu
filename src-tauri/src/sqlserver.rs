@@ -921,7 +921,9 @@ fn atender_pedido(
             let escolhido = banco.clone();
             let feito = responder(runtime, conexao, move |cliente| {
                 let banco = escolhido.clone();
-                Box::pin(trocar_banco_da_aba(cliente, banco))
+                // USE preserva a transação da sessão, mesmo com trabalho pendente.
+                // A troca não deve executar commit nem rollback por conta própria.
+                Box::pin(async move { usar_banco(cliente, &banco).await })
             });
             if feito.is_ok() {
                 conexao.anotar_banco(Some(banco));
@@ -1633,29 +1635,6 @@ async fn trocar_auto_commit(cliente: &mut Cliente, ligado: bool) -> Resultado<()
         .await?;
     Ok(())
 }
-
-/// Troca o banco da aba, recusando enquanto houver transação aberta.
-///
-/// O `USE` não é aceito dentro de transação, e com o auto-commit desligado
-/// (transações implícitas) sempre há uma aberta depois do primeiro comando.
-/// Confirmar ou desfazer por conta própria para poder trocar seria decidir pelo
-/// usuário o destino do trabalho dele; dizer o que falta é a resposta certa.
-async fn trocar_banco_da_aba(cliente: &mut Cliente, banco: String) -> Resultado<()> {
-    let abertas = cliente
-        .simple_query("select @@trancount")
-        .await?
-        .into_row()
-        .await?
-        .and_then(|linha| linha.get::<i32, _>(0))
-        .unwrap_or(0);
-    if abertas > 0 {
-        return Err(Erro::novo(
-            "há transação aberta nesta aba; confirme (commit) ou desfaça (rollback) antes de trocar de banco",
-        ));
-    }
-    usar_banco(cliente, &banco).await
-}
-
 
 /// Usa o banco pedido, ou o primeiro da lista quando nenhum foi indicado.
 async fn escolher_banco(cliente: &mut Cliente, banco: Option<String>) -> Resultado<Option<String>> {

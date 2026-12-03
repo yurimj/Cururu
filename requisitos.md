@@ -106,7 +106,7 @@ Vale para os dois bancos. **No SQL Server a aba nasce apontada para o primeiro b
 
 Na barra da aba, no lugar em que o Oracle mostra a Saída DBMS (requisito 8), o SQL Server traz uma **lista de bancos**: escolher outro passa a aba a executar nele. **Aqui os bancos de sistema aparecem**, ao contrário da árvore — consultar o catálogo do `master` é trabalho legítimo de quem administra, e escondê-lo impediria justamente isso. A troca vale **só para aquela aba**, como o `USE` do SSMS vale só para a janela em que foi dado, porque cada aba tem a sua sessão (requisito 7). Recusada a troca — sem permissão no banco escolhido, por exemplo —, a lista volta a mostrar o banco em que a aba realmente está. Durante uma execução a lista fica travada.
 
-**Com transação aberta a troca é recusada**, dizendo o que falta: o SQL Server não aceita `USE` dentro de transação, e confirmar ou desfazer por conta própria para poder trocar seria decidir pelo usuário o destino do trabalho dele. É por isso que uma conexão nova de SQL Server nasce com **auto-commit ligado** (requisito 7).
+**A troca de banco preserva a transação da aba**, inclusive quando há trabalho pendente ou o auto-commit está desligado. O SQL Server aceita `USE` dentro de transação; trocar o banco não executa commit nem rollback. Confirmar ou desfazer continua sendo decisão do usuário, na mesma sessão, mesmo que a transação envolva mais de um banco.
 
 **Um `use` digitado no editor também troca o banco da aba** — é o mesmo comando que o SSMS manda —, e a lista da barra acompanha.
 
@@ -259,7 +259,7 @@ Cada **aba de consulta tem a sua própria sessão** no banco, aberta ao abrir a 
 
 Ali ele é o `SET IMPLICIT_TRANSACTIONS`, e não uma decisão do cliente. Com ele desligado (transações implícitas ligadas), **todo** comando abre transação — `select` inclusive. Daí três diferenças:
 
-- **Uma conexão nova de SQL Server nasce com auto-commit ligado**, ao contrário da de Oracle: cada banco nasce com o padrão da ferramenta de referência dele, e o do SSMS é esse. Sem isso, trocar de banco na barra da aba seria recusado depois de qualquer comando (requisito 3).
+- **Uma conexão nova de SQL Server nasce com auto-commit ligado**, ao contrário da de Oracle: cada banco nasce com o padrão da ferramenta de referência dele, e o do SSMS é esse. A troca de banco funciona também com auto-commit desligado (requisito 3).
 - **Ligar o auto-commit confirma a transação aberta**, como fazem os drivers padrão. Deixá-la aberta faria o interruptor mentir: a tela diria "auto-commit" e nada seria confirmado, porque a transação aberta engole os comandos seguintes.
 - **Quem diz se sobrou transação é o servidor.** Depois de cada comando o Cururu lê o `@@TRANCOUNT`, na mesma ida em que lê o `@@ROWCOUNT`. Assim o DDL — que ali é transacional, e um `alter procedure` sem commit se perde ao fechar a aba — acende o ✔ como o DML; um `commit` digitado apaga; e um `begin tran` acende mesmo com o auto-commit ligado, onde antes a mensagem dizia *"(commit automático)"* de uma transação que continuava aberta.
 - **Commit e rollback sem nada pendente não são erro**, como no Oracle. Ali um `COMMIT` sem transação aberta é erro do servidor; o botão é o mesmo nos dois bancos, e apertá-lo não pode devolver erro num e silêncio no outro.
@@ -276,7 +276,7 @@ Janela de **Saída DBMS** (`DBMS_OUTPUT`), **minimizada por padrão**, aparecend
 
 Consultas sem `where` são permitidas: a ferramenta traz apenas um bloco de registros por vez (fetch), como o SQL Developer.
 
-O **tamanho do fetch fica visível no rodapé** e pode ser alterado facilmente para trazer mais registros quando desejado.
+O **tamanho do fetch fica visível no rodapé** e pode ser alterado facilmente para trazer mais registros quando desejado. O padrão é definido em **Configurações → Geral → Linhas por vez**, abaixo de Objetos listados por vez: inteiro a partir de 1, sem teto configurado, inicialmente 50; o checkbox **Carregar tudo (sem limite)** lê o resultado até o fim. A preferência fica salva na máquina e vale para novos painéis de consulta e de Dados; cada painel mantém seu ajuste local.
 
 **Vale nos dois bancos**, com uma diferença que aparece no SQL Server: largar um grid pela metade — executando outra coisa, trocando de banco, fechando o resultado — obriga a **ler o que sobrou** antes do próximo comando, porque no TDS a conexão atende um resultado de cada vez e não existe o gesto de fechar um cursor pela metade. A leitura tem prazo de três segundos; passado ele, a conexão é reaberta (custa um login) e a tela avisa que a sessão é outra, como no requisito 35.
 

@@ -665,7 +665,7 @@ dependencies = [
 
 [[package]]
 name = "cururu"
-version = "0.1.109"
+version = "0.1.110"
 dependencies = [
  "flate2",
  "futures-util",

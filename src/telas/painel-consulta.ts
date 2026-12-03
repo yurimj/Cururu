@@ -1,3 +1,4 @@
+import { opcoesDeConsulta } from "../opcoes-consulta";
 /**
  * Aba de consulta SQL: barra de ferramentas, editor, grid e painéis
  * inferiores.
@@ -35,8 +36,6 @@ import {
   type ConfiguracaoDeBotaoRapido,
 } from "./botoes-rapidos";
 
-/** Tamanho de fetch inicial, igual ao padrão do SQL Developer. */
-const FETCH_PADRAO = 50;
 
 /**
  * Quantas linhas de cada grid ficam à mostra quando há vários empilhados.
@@ -769,9 +768,9 @@ export class PainelDeConsulta {
     const rotuloFetch = document.createElement("label");
     rotuloFetch.textContent = t("linhas por vez");
     this.campoFetch.type = "number";
-    this.campoFetch.value = String(FETCH_PADRAO);
+    this.campoFetch.value = String(opcoesDeConsulta().linhasPorVez);
+    this.campoFetch.disabled = opcoesDeConsulta().carregarTudo;
     this.campoFetch.min = "1";
-    this.campoFetch.max = "10000";
     this.campoFetch.title =
       t("linhas por vez explicacao");
     rotuloFetch.append(this.campoFetch);
@@ -826,8 +825,9 @@ export class PainelDeConsulta {
   }
 
   private get tamanhoDoFetch(): number {
+    if (opcoesDeConsulta().carregarTudo) return 0;
     const valor = Number(this.campoFetch.value);
-    return Number.isFinite(valor) && valor > 0 ? Math.min(valor, 10000) : FETCH_PADRAO;
+    return Number.isSafeInteger(valor) && valor > 0 ? valor : opcoesDeConsulta().linhasPorVez;
   }
 
   // --- Execução (requisitos 5, 14 e 15) ------------------------------------

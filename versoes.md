@@ -13,6 +13,12 @@ ler; parágrafos como este ficam de fora dela.
 As versões anteriores à 0.1.4 foram reconstruídas a partir do histórico do
 repositório, porque a tela de Versões só passou a existir na 0.1.4.
 
+## 0.1.110 — 03/12/2026
+
+- **Troca de banco nas abas do SQL Server.** Corrigido o bloqueio indevido do seletor quando havia transação aberta. A troca preserva a sessão e o trabalho pendente, sem executar commit ou rollback.
+
+- **Tamanho dos blocos de consulta configurável.** Configurações → Geral permite definir as linhas por vez nas consultas e na aba Dados, ou carregar todo o resultado sem limite de linhas.
+
 ## 0.1.109 — 30/11/2026
 
 - **Janela de execução de jobs do SQL Server.** Mantém o mesmo runtime do WebView2 nas janelas de acompanhamento, evitando o conflito com versões instaladas diferentes. A abertura, a inicialização e as falhas da janela passam a ser registradas no log.

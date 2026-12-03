@@ -48,6 +48,13 @@ import {
   objetosPorVezValido,
   opcoesDaArvore,
 } from "../opcoes-arvore";
+import {
+  LINHAS_POR_VEZ_MINIMO,
+  LINHAS_POR_VEZ_PADRAO,
+  definirOpcoesDeConsulta,
+  linhasPorVezValido,
+  opcoesDeConsulta,
+} from "../opcoes-consulta";
 import { TEMAS, definirTema, temaAtual, type Tema } from "../tema";
 
 /** As seções da tela, na ordem em que aparecem na lista da esquerda. */
@@ -79,6 +86,8 @@ class DialogoDeConfiguracoes {
   private readonly autocomplete: OpcoesDeAutocomplete = opcoesDeAutocomplete();
   /** O número digitado fica no próprio campo até o Salvar conferir. */
   private readonly campoObjetosPorVez = document.createElement("input");
+  private readonly campoCarregarTudo = document.createElement("input");
+  private readonly campoLinhasPorVez = document.createElement("input");
 
   /** Um campo por par `id:posição`, para reescrever quem perdeu a tecla. */
   private readonly entradas = new Map<string, HTMLInputElement>();
@@ -203,6 +212,7 @@ class DialogoDeConfiguracoes {
         (valor) => (this.tema = valor as Tema),
       ),
       ...this.montarObjetosPorVez(),
+      ...this.montarLinhasPorVez(),
     );
 
     painel.append(grade);
@@ -236,6 +246,37 @@ class DialogoDeConfiguracoes {
     ajuda.textContent = t("objetos por vez ajuda", { padrao: OBJETOS_POR_VEZ_PADRAO });
     campo.setAttribute("aria-describedby", ajuda.id);
     return [rotulo, campo, ajuda];
+  }
+
+  private montarLinhasPorVez(): HTMLElement[] {
+    const campo = this.campoLinhasPorVez;
+    campo.id = "configuracoes-linhas-por-vez";
+    campo.type = "number";
+    campo.min = String(LINHAS_POR_VEZ_MINIMO);
+    campo.step = "1";
+    campo.value = String(opcoesDeConsulta().linhasPorVez);
+    campo.addEventListener("input", () => this.limparSituacao());
+
+    const rotulo = document.createElement("label");
+    rotulo.htmlFor = campo.id;
+    rotulo.textContent = t("linhas por vez");
+
+    const ajuda = document.createElement("p");
+    ajuda.id = "configuracoes-linhas-por-vez-ajuda";
+    ajuda.className = "configuracoes__geral-ajuda";
+    ajuda.textContent = t("linhas por vez ajuda", { padrao: LINHAS_POR_VEZ_PADRAO });
+    campo.setAttribute("aria-describedby", ajuda.id);
+    const opcao = document.createElement("label");
+    opcao.className = "configuracoes__geral-ajuda";
+    this.campoCarregarTudo.type = "checkbox";
+    this.campoCarregarTudo.checked = opcoesDeConsulta().carregarTudo;
+    campo.disabled = this.campoCarregarTudo.checked;
+    this.campoCarregarTudo.addEventListener("change", () => {
+      campo.disabled = this.campoCarregarTudo.checked;
+      this.limparSituacao();
+    });
+    opcao.append(this.campoCarregarTudo, document.createTextNode(t("carregar todas as linhas")));
+    return [rotulo, campo, ajuda, opcao];
   }
 
   /** Um par rótulo + lista da grade da seção Geral. */
@@ -537,11 +578,23 @@ class DialogoDeConfiguracoes {
       this.campoObjetosPorVez.focus();
       return;
     }
+    const carregarTudo = this.campoCarregarTudo.checked;
+    const linhasPorVez = carregarTudo ? opcoesDeConsulta().linhasPorVez : linhasPorVezValido(Number(this.campoLinhasPorVez.value));
+    if (linhasPorVez === null) {
+      this.mostrarSecao("geral");
+      this.situacao.textContent = t("linhas por vez invalido", {
+        minimo: LINHAS_POR_VEZ_MINIMO,
+      });
+      this.situacao.classList.add("status--erro");
+      this.campoLinhasPorVez.focus();
+      return;
+    }
     substituirAtalhos(this.atalhos);
     definirIdioma(this.idioma);
     definirTema(this.tema);
     definirOpcoesDeAutocomplete(this.autocomplete);
     definirOpcoesDaArvore({ objetosPorVez });
+    definirOpcoesDeConsulta({ linhasPorVez, carregarTudo });
     this.fechar();
   }
 

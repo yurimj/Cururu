@@ -159,7 +159,7 @@ No Oracle o auto-commit é decisão do cliente: o driver não commita nada sozin
 Isso traz uma diferença que não dá para esconder: com transações implícitas ligadas, **todo** comando abre transação — `select` inclusive. Duas consequências foram decididas assim:
 
 - **A sessão da conexão abre sempre com auto-commit ligado**, qualquer que seja o do perfil. É ela que atende a árvore e o autocomplete; com o interruptor desligado ela ficaria com uma transação aberta a vida inteira, segurando lock e log por consulta nenhuma do usuário. Quem respeita o interruptor é a sessão da aba (requisito 7).
-- **Uma conexão nova de SQL Server nasce com auto-commit ligado**, ao contrário da de Oracle. Cada banco nasce com o padrão da ferramenta de referência dele — o SQL Developer abre com ele desligado, o SSMS com ele ligado. Não é gosto: com ele desligado, o `USE` da lista de bancos da barra passa a ser recusado depois de qualquer comando, porque o SQL Server não aceita `USE` dentro de transação.
+- **Uma conexão nova de SQL Server nasce com auto-commit ligado**, ao contrário da de Oracle. Cada banco nasce com o padrão da ferramenta de referência dele — o SQL Developer abre com ele desligado, o SSMS com ele ligado. O `USE` da lista de bancos também funciona com transação aberta: preserva o trabalho pendente na sessão, sem commit nem rollback automático.
 
 Ligar o auto-commit com transação aberta **confirma o que estava pendente**, como fazem os drivers padrão. Deixá-la aberta faria o interruptor mentir: a tela diria "auto-commit" e nada seria confirmado, nem o que veio antes nem o que viesse depois, porque a transação aberta engole os comandos seguintes.
 
