@@ -2,14 +2,24 @@ import "./painel-mongo.css";
 
 import { autocompletion, startCompletion, type CompletionContext } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { json } from "@codemirror/lang-json";
-import { defaultHighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { javascriptLanguage } from "@codemirror/lang-javascript";
+import { HighlightStyle, LanguageSupport, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { EditorView, keymap } from "@codemirror/view";
 import * as api from "../api";
 import { t } from "../idioma";
 import type { ContextoDeConexao } from "./arvore-objetos";
+import { FiltroVisual } from "./filtro-visual-mongo";
 
 const FILTRO_INICIAL = "{}";
+const DESTAQUE_FILTRO = HighlightStyle.define([
+  { tag: [tags.propertyName, tags.definition(tags.propertyName)], color: "var(--mongo-campo)" },
+  { tag: [tags.variableName, tags.typeName, tags.function(tags.variableName)], color: "var(--mongo-construtor)" },
+  { tag: [tags.string, tags.regexp], color: "var(--mongo-texto)" },
+  { tag: tags.number, color: "var(--mongo-numero)" },
+  { tag: [tags.keyword, tags.bool, tags.null, tags.atom], color: "var(--mongo-palavra)" },
+  { tag: tags.comment, color: "var(--mongo-comentario)" },
+]);
 
 export class PainelMongo {
   readonly elemento = document.createElement("section");
@@ -20,6 +30,9 @@ export class PainelMongo {
   private readonly estado = document.createElement("div");
   private readonly resultados = document.createElement("div");
   private readonly editor: EditorView;
+  private readonly visual: FiltroVisual;
+  private alterandoPeloVisual = false;
+  private visualInvalido = false;
   private campos: string[] = [];
   private geracao = 0;
   private consultando = false;
@@ -51,14 +64,27 @@ export class PainelMongo {
     legenda.textContent = t("ajuda filtro mongodb");
     const montagem = document.createElement("div");
     montagem.className = "painel-mongo__editor";
+    this.visual = new FiltroVisual(texto => {
+      this.visualInvalido = texto === null;
+      this.atualizarBotoes();
+      if (texto === null) return;
+      this.alterandoPeloVisual = true;
+      this.editor.dispatch({ changes: { from: 0, to: this.editor.state.doc.length, insert: texto } });
+      this.alterandoPeloVisual = false;
+    });
     this.editor = new EditorView({
       parent: montagem,
       doc: FILTRO_INICIAL,
       selection: { anchor: 1 },
       extensions: [
-        json(),
+        new LanguageSupport(javascriptLanguage.configure({ top: "SingleExpression" })),
         history(),
-        syntaxHighlighting(defaultHighlightStyle),
+        EditorView.updateListener.of(atualizacao => {
+          if (atualizacao.docChanged && !this.alterandoPeloVisual) {
+            this.visual.receber(atualizacao.state.doc.toString());
+          }
+        }),
+        syntaxHighlighting(DESTAQUE_FILTRO),
         EditorView.contentAttributes.of({ "aria-label": t("filtro mongodb") }),
         autocompletion({ override: [(contexto) => this.completar(contexto)] }),
         keymap.of([
@@ -71,7 +97,47 @@ export class PainelMongo {
     this.estado.className = "painel-mongo__estado";
     this.estado.setAttribute("role", "status");
     this.resultados.className = "painel-mongo__resultados";
-    this.elemento.append(barra, legenda, montagem, this.estado, this.resultados);
+    const abas = document.createElement("div");
+    abas.className = "painel-mongo__abas";
+    abas.setAttribute("role", "tablist");
+    abas.setAttribute("aria-label", t("filtro mongodb"));
+    const convencional = document.createElement("div");
+    convencional.className = "painel-mongo__convencional";
+    convencional.append(legenda, montagem);
+    const paineis = [this.visual.elemento, convencional];
+    const botoes = ["mongo visual", "mongo convencional"].map(chave => {
+      const botao = document.createElement("button");
+      botao.textContent = t(chave as "mongo visual" | "mongo convencional");
+      botao.setAttribute("role", "tab");
+      abas.append(botao);
+      return botao;
+    });
+    const selecionar = (indice: number) => {
+      if (this.visualInvalido && indice === 1) return;
+      paineis.forEach((painel, i) => { painel.hidden = i !== indice; });
+      botoes.forEach((botao, i) => { botao.setAttribute("aria-selected", String(i === indice)); botao.tabIndex = i === indice ? 0 : -1; });
+      if (indice === 1) { this.editor.requestMeasure(); this.editor.focus(); }
+    };
+    botoes.forEach((botao, i) => {
+      const id = `mongo-filtro-${this.visual.elemento.querySelector("datalist")!.id}-${i}`;
+      botao.id = `${id}-aba`;
+      botao.setAttribute("aria-controls", id);
+      paineis[i].id = id;
+      paineis[i].setAttribute("role", "tabpanel");
+      paineis[i].setAttribute("aria-labelledby", botao.id);
+      botao.addEventListener("click", () => selecionar(i));
+      botao.addEventListener("keydown", evento => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(evento.key)) return;
+        evento.preventDefault();
+        const proximo = evento.key === "Home" ? 0 : evento.key === "End" ? 1 : 1 - i;
+        selecionar(proximo); if (!this.visualInvalido) botoes[proximo].focus();
+      });
+    });
+    selecionar(0);
+    this.elemento.append(barra, abas, this.visual.elemento, convencional, this.estado, this.resultados);
+    this.visual.elemento.addEventListener("keydown", evento => {
+      if (evento.ctrlKey && evento.key === "Enter") { evento.preventDefault(); void this.executar(); }
+    });
 
     this.banco.addEventListener("change", () => void this.carregarColecoes());
     this.colecao.addEventListener("change", () => this.selecionarColecao());
@@ -82,6 +148,7 @@ export class PainelMongo {
 
   focar(): void {
     if (!this.banco.disabled && !this.banco.value) this.banco.focus();
+    else if (!this.visual.elemento.hidden) this.visual.elemento.querySelector("button")?.focus();
     else this.editor.focus();
   }
 
@@ -124,6 +191,7 @@ export class PainelMongo {
   private selecionarColecao(): number {
     const geracao = ++this.geracao;
     this.campos = [];
+    this.visual.sugerir([]);
     this.consultando = false;
     this.resultados.replaceChildren();
     this.status("");
@@ -133,6 +201,7 @@ export class PainelMongo {
         .then((campos) => {
           if (!this.vigente(geracao)) return;
           this.campos = campos;
+          this.visual.sugerir(campos);
           if (campos.length && this.editor.hasFocus && this.editor.state.doc.toString() !== FILTRO_INICIAL) {
             startCompletion(this.editor);
           }
@@ -143,7 +212,7 @@ export class PainelMongo {
   }
 
   private async executar(): Promise<void> {
-    if (!this.colecao.value || this.consultando) return;
+    if (!this.colecao.value || this.consultando || this.visualInvalido) return;
     const geracao = this.geracao;
     this.consultando = true;
     this.atualizarBotoes();
@@ -178,8 +247,8 @@ export class PainelMongo {
     const antes = contexto.state.sliceDoc(0, inicio).trimEnd();
     if ((!parcial && !contexto.explicit) || !/[{,]$/.test(antes)) return null;
     let no = syntaxTree(contexto.state).resolveInner(antes.length - 1, 1);
-    while (no.parent && !["Object", "Array"].includes(no.name)) no = no.parent;
-    if (no.name !== "Object") return null;
+    while (no.parent && !["ObjectExpression", "ArrayExpression"].includes(no.name)) no = no.parent;
+    if (no.name !== "ObjectExpression") return null;
     const depois = contexto.state.sliceDoc(contexto.pos);
     const fechamento = parcial ? /^[^"\\\r\n,:{}\[\]]*"/.exec(depois)?.[0] ?? "" : "";
     const temSeparador = /^\s*:/.test(depois.slice(fechamento.length));
@@ -205,7 +274,7 @@ export class PainelMongo {
   }
 
   private atualizarBotoes(): void {
-    this.consultar.disabled = !this.colecao.value || this.consultando;
+    this.consultar.disabled = !this.colecao.value || this.consultando || this.visualInvalido;
   }
 
   private status(texto: string, erro = false): void {

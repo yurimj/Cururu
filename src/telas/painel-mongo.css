@@ -1,4 +1,10 @@
 .painel-mongo {
+  --mongo-campo: #0550ae;
+  --mongo-construtor: #6639ba;
+  --mongo-texto: #a31515;
+  --mongo-numero: #096b37;
+  --mongo-palavra: #74379a;
+  --mongo-comentario: #536953;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -6,6 +12,15 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px;
+}
+
+:root[data-tema="escuro"] .painel-mongo {
+  --mongo-campo: #9cdcfe;
+  --mongo-construtor: #dcdcaa;
+  --mongo-texto: #ce9178;
+  --mongo-numero: #b5cea8;
+  --mongo-palavra: #c792ea;
+  --mongo-comentario: #90ad80;
 }
 
 .painel-mongo__barra {
@@ -37,10 +52,40 @@
 
 .painel-mongo__editor {
   min-height: 90px;
-  max-height: 35%;
+  max-height: 240px;
+  overflow: auto;
   display: flex;
   border: 1px solid var(--cor-borda);
   background: var(--cor-fundo);
+}
+
+.painel-mongo__abas { display: flex; gap: 2px; border-bottom: 1px solid var(--cor-borda); }
+.painel-mongo__abas button { border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding: 5px 12px; }
+.painel-mongo__abas [aria-selected="true"] { color: var(--cor-destaque-forte); border-bottom: 2px solid var(--cor-destaque); background: var(--cor-fundo-painel); }
+.painel-mongo__convencional { display: flex; flex-direction: column; gap: 8px; min-height: 0; max-height: 45%; }
+.mongo-visual { padding: 8px; border: 1px solid var(--cor-borda); background: var(--cor-fundo-painel); max-height: 45%; overflow: auto; }
+.painel-mongo [hidden] { display: none !important; }
+.mongo-visual__acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mongo-visual__aviso { color: var(--cor-texto-suave); margin: 8px 0 0; }
+.mongo-visual__aviso:empty { display: none; }
+.mongo-visual__aviso--erro { color: var(--cor-erro); }
+.mongo-visual__linha { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(130px, .8fr) minmax(130px, .8fr) minmax(160px, 1.5fr) 28px; gap: 8px; align-items: end; margin-top: 8px; }
+.mongo-visual__linha label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mongo-visual__linha input, .mongo-visual__linha select, .mongo-visual__linha textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.mongo-visual__linha > button { min-width: 0; width: 28px; padding: 2px; }
+.mongo-visual__linha textarea { resize: vertical; }
+.mongo-visual__valor { display: flex; align-items: center; gap: 4px; position: relative; }
+.mongo-visual__valor textarea { flex: 1; }
+.mongo-visual__valor .mongo-visual__calendario { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; pointer-events: none; }
+.mongo-visual__abrir-calendario { flex: 0 0 28px; min-width: 0; padding: 3px; display: inline-flex; justify-content: center; }
+.mongo-visual__abrir-calendario svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.mongo-visual__expressao { grid-column: 1 / 5; }
+.mongo-visual__expressao textarea { font-family: Consolas, monospace; resize: vertical; }
+@media (max-width: 850px) {
+  .mongo-visual__linha { grid-template-columns: minmax(100px, 1fr) minmax(100px, 1fr) 28px; }
+  .mongo-visual__linha > label:nth-child(3) { grid-column: 1; }
+  .mongo-visual__linha > button { grid-column: 3; grid-row: 1 / 3; align-self: end; }
+  .mongo-visual__expressao { grid-column: 1 / 3; }
 }
 
 .painel-mongo__editor .cm-editor {

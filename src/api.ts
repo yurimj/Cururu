@@ -127,10 +127,17 @@ export function listarColecoesMongo(sessaoId: string, banco: string): Promise<st
   return invoke("listar_colecoes_mongo", { sessaoId, banco });
 }
 
-export function consultarMongo(
+export async function consultarMongo(
   sessaoId: string, banco: string, colecao: string, filtro: string, limite: number,
 ): Promise<ValorJson[]> {
-  return invoke("consultar_mongo", { sessaoId, banco, colecao, filtro, limite });
+  const { prepararFiltroMongo } = await import("./filtro-mongo");
+  let filtroPreparado: string;
+  try {
+    filtroPreparado = prepararFiltroMongo(filtro);
+  } catch (erro) {
+    throw new Error(`${t("filtro mongodb invalido")} ${mensagemDeErro(erro)}`);
+  }
+  return invoke("consultar_mongo", { sessaoId, banco, colecao, filtro: filtroPreparado, limite });
 }
 
 export function camposMongo(sessaoId: string, banco: string, colecao: string): Promise<string[]> {

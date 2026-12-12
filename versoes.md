@@ -13,6 +13,23 @@ ler; parágrafos como este ficam de fora dela.
 As versões anteriores à 0.1.4 foram reconstruídas a partir do histórico do
 repositório, porque a tela de Versões só passou a existir na 0.1.4.
 
+## 0.1.114 — 12/12/2026
+
+- **Calendário no filtro visual do MongoDB.** O tipo Data oferece um botão para escolher o dia no calendário, preservando o horário UTC e mantendo a digitação manual.
+
+## 0.1.113 — 12/12/2026
+
+- **Filtro visual para MongoDB.** Novas abas Filtro Visual e Filtro Convencional, com o visual aberto primeiro. Permite escolher campos, operadores, tipos e valores, combinar condições com E/OU e preencher listas com um texto por linha. As duas formas de edição ficam sincronizadas, preservando expressões compostas e tipos BSON.
+
+## 0.1.112 — 12/12/2026
+
+- **Correção dos filtros do MongoDB no executável.** Corrigido o carregamento do parser após o empacotamento, que impedia consultas na notação do Compass. A verificação passa a cobrir também o arquivo de produção.
+- **Cores do editor MongoDB no tema escuro.** Campos, strings, construtores BSON, números e comentários recebem cores com contraste no fundo escuro, acompanhando a troca de tema.
+
+## 0.1.111 — 12/12/2026
+
+- **Filtros do MongoDB na notação do Compass.** Aceita campos sem aspas, aspas simples, construtores BSON como ISODate, ObjectId e NumberLong, expressões regulares, comentários e vírgula final. Mantém o suporte a Extended JSON e preserva os tipos BSON nas consultas.
+
 ## 0.1.110 — 03/12/2026
 
 - **Troca de banco nas abas do SQL Server.** Corrigido o bloqueio indevido do seletor quando havia transação aberta. A troca preserva a sessão e o trabalho pendente, sem executar commit ou rollback.
