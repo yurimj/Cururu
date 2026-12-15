@@ -113,6 +113,7 @@ export class PainelDeConsulta {
   private abaInferiorAberta: string | null = null;
   /** Auto-commit desta aba: começa no do perfil e segue o interruptor da barra. */
   private autoCommit: boolean;
+  private caixaAutoCommit: HTMLInputElement | null = null;
   /**
    * Há trabalho executado e ainda não confirmado nesta aba.
    *
@@ -357,6 +358,9 @@ export class PainelDeConsulta {
 
     const sqlServer = this.contexto.perfil.tipoBanco === "sqlserver";
 
+    const autoCommit = this.marcacao("Auto-commit", this.autoCommit, (ligado) => this.trocarAutoCommit(ligado));
+    this.caixaAutoCommit = autoCommit.querySelector("input");
+
     barra.append(
       this.botao("executar", "▶", t("executar"), () => void this.executar(false)),
       this.botao("script", "▶≡", t("executar como script"), () => void this.executar(true)),
@@ -364,7 +368,7 @@ export class PainelDeConsulta {
       separador(),
       this.botao("commit", "✔", "Commit", () => void this.transacao(true)),
       this.botao("rollback", "↶", "Rollback", () => void this.transacao(false)),
-      this.marcacao("Auto-commit", this.autoCommit, (ligado) => this.trocarAutoCommit(ligado)),
+      autoCommit,
       separador(),
       // Compilar é PL/SQL (requisito 13): não existe equivalente no SQL Server,
       // e um botão que só sabe dar erro não deve ocupar a barra.
@@ -893,6 +897,14 @@ export class PainelDeConsulta {
       this.mostrarErro(erro, linhaBase);
       this.escreverRodape(`Falhou em ${formatarDuracao(performance.now() - comeco)}`);
     } finally {
+      if (modoScript && this.contexto.perfil.tipoBanco === "oracle") {
+        try {
+          this.autoCommit = await api.autoCommitDaSessao(this.sessaoExecucao);
+          if (this.caixaAutoCommit) this.caixaAutoCommit.checked = this.autoCommit;
+        } catch (erro) {
+          this.aoRelatar(api.mensagemDeErro(erro), true);
+        }
+      }
       this.definirExecutando(false);
       void this.conferirBancoEmUso();
     }

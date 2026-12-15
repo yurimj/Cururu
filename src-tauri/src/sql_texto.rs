@@ -112,13 +112,16 @@ pub struct Comando {
 pub struct OpcoesDoScriptOracle {
     pub rollback_ao_erro: bool,
     pub saida_dbms: Option<bool>,
+    pub desabilitar_auto_commit: bool,
 }
 
 /// Retira do texto as diretivas de SQL*Plus usadas também pelo SQL Developer e
 /// devolve o comportamento que o executor deve aplicar na sessão.
 ///
 /// Por enquanto são reconhecidas as formas que têm equivalente direto no
-/// Cururu: `WHENEVER SQLERROR EXIT ... ROLLBACK` e `SET SERVEROUTPUT ON|OFF`.
+/// Cururu: `WHENEVER SQLERROR EXIT ... ROLLBACK`, `SET AUTOCOMMIT OFF`
+/// e `SET SERVEROUTPUT ON|OFF`. `WHENEVER OSERROR EXIT ... ROLLBACK` é
+/// consumido sem ação: este executor não executa comandos de sistema ou arquivos.
 /// As demais continuam seguindo ao Oracle, tornando uma incompatibilidade
 /// visível em vez de fingir que uma opção foi atendida.
 pub fn preparar_script_oracle(texto: &str) -> (String, OpcoesDoScriptOracle) {
@@ -142,9 +145,18 @@ pub fn preparar_script_oracle(texto: &str) -> (String, OpcoesDoScriptOracle) {
         let serveroutput =
             (palavras.len() >= 3 && palavras[0] == "SET" && palavras[1] == "SERVEROUTPUT")
                 .then(|| palavras[2].as_str());
+        let whenever_oserror = palavras.len() >= 4
+            && palavras[0] == "WHENEVER"
+            && palavras[1] == "OSERROR"
+            && palavras[2] == "EXIT"
+            && palavras.last().is_some_and(|palavra| palavra == "ROLLBACK");
 
         if whenever_com_rollback {
             opcoes.rollback_ao_erro = true;
+        } else if palavras == ["SET", "AUTOCOMMIT", "OFF"] {
+            opcoes.desabilitar_auto_commit = true;
+        } else if whenever_oserror {
+            // Não há operação de sistema neste lote; não encaminhar à OCI.
         } else if matches!(serveroutput, Some("ON")) {
             opcoes.saida_dbms = Some(true);
         } else if matches!(serveroutput, Some("OFF")) {
@@ -254,6 +266,8 @@ pub fn separar_comandos(texto: &str) -> Vec<Comando> {
     }
 
     guardar(&mut comandos, &mut atual, &mut linha_inicial, linha_atual);
+    // Comentários isolados não são comandos Oracle, inclusive no fim do script.
+    comandos.retain(|comando| !sem_comentarios_iniciais(&comando.sql).is_empty());
     comandos
 }
 
@@ -1206,6 +1220,39 @@ select 1 from dual;";
         assert_eq!(preparado, "\nset timing on\nselect 1 from dual;");
     }
 
+    #[test]
+    fn cabecalho_de_criacao_da_tabela_nao_vai_ao_oracle() {
+        let texto = "-- Criar em sessao dedicada.\n\
+SET DEFINE OFF\nSET AUTOCOMMIT OFF\nSET SERVEROUTPUT ON\n\
+WHENEVER OSERROR EXIT FAILURE ROLLBACK\n\
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK\n\n\
+CREATE GLOBAL TEMPORARY TABLE EXEMPLO.TMP_TESTE\n\
+ON COMMIT PRESERVE ROWS AS SELECT 1 AS ID FROM dual WHERE 1 = 0;\n\
+ALTER TABLE EXEMPLO.TMP_TESTE ADD CONSTRAINT PK_TMP_TESTE PRIMARY KEY (ID);\n\
+-- PROMPT Tabela criada.";
+        let substituido = substituir_variaveis_oracle(texto, |_| panic!("SET DEFINE OFF"));
+        let (preparado, opcoes) = preparar_script_oracle(&substituido);
+        assert!(opcoes.desabilitar_auto_commit);
+        assert!(opcoes.rollback_ao_erro);
+        assert_eq!(opcoes.saida_dbms, Some(true));
+        assert_eq!(preparado.lines().count(), texto.lines().count());
+        let comandos = separar_comandos(&preparado);
+        assert_eq!(comandos.len(), 2);
+        assert!(sem_comentarios_iniciais(&comandos[0].sql).starts_with("CREATE GLOBAL TEMPORARY TABLE"));
+        assert_eq!(comandos[1].linha, 10);
+        assert!(comandos[1].sql.starts_with("ALTER TABLE"));
+    }
+
+    #[test]
+    fn autocommit_off_e_oserror_nao_engolem_diretivas_sem_suporte() {
+        let (preparado, opcoes) = preparar_script_oracle(
+            "set autocommit off;\r\nwhenever oserror exit failure rollback\nSET AUTOCOMMIT ON\nWHENEVER OSERROR CONTINUE\nselect 1 from dual;"
+        );
+        assert!(opcoes.desabilitar_auto_commit);
+        assert!(!opcoes.rollback_ao_erro);
+        assert_eq!(preparado, "\n\nSET AUTOCOMMIT ON\nWHENEVER OSERROR CONTINUE\nselect 1 from dual;");
+    }
+
     // --- SQL Server: lotes ---------------------------------------------------
 
     fn lotes(texto: &str) -> Vec<String> {
@@ -1624,6 +1671,36 @@ SELECT ID, MSG FROM EXEMPLO.Z_LOG WHERE ROWNUM <= 30;
         let comandos = separar_comandos("select 1 from dual;\n\nselect 2 from dual;");
         assert_eq!(comandos[0].linha, 1);
         assert_eq!(comandos[1].linha, 3);
+    }
+
+    #[test]
+    fn script_oracle_ignora_comentarios_finais_sem_perder_o_bloco() {
+        let texto = "SET SERVEROUTPUT ON\n\
+SELECT 1 FROM dual;\n\
+DECLARE\n  v_quantidade PLS_INTEGER := 0;\n\
+BEGIN\n  v_quantidade := v_quantidade + 1;\n\
+  DBMS_OUTPUT.PUT_LINE(v_quantidade);\nEND;\n/\n\
+SELECT 2 FROM dual;\n\n\
+-- Apos conferir, executar manualmente UMA das opcoes:\n\
+-- COMMIT;\n-- ROLLBACK;";
+        let (preparado, opcoes) = preparar_script_oracle(texto);
+        let comandos = separar_comandos(&preparado);
+        assert_eq!(opcoes.saida_dbms, Some(true));
+        assert_eq!(comandos.len(), 3);
+        assert_eq!(comandos[0].sql, "SELECT 1 FROM dual");
+        assert!(comandos[1].sql.starts_with("DECLARE\n"));
+        assert!(comandos[1].sql.ends_with("END;"));
+        assert_eq!(comandos[2].sql, "SELECT 2 FROM dual");
+        assert_eq!(comandos[2].linha, 10);
+    }
+
+    #[test]
+    fn comentarios_isolados_nao_geram_comandos_oracle() {
+        for texto in ["-- COMMIT;\n-- ROLLBACK;", "/* comentario */", "-- inicio\n/* fim */\n/\n"] {
+            assert!(separar_comandos(texto).is_empty());
+        }
+        assert_eq!(sqls("-- cabecalho\nselect '-- texto' from dual;\n/* fim */"),
+            ["-- cabecalho\nselect '-- texto' from dual"]);
     }
 
     #[test]

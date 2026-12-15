@@ -167,6 +167,7 @@ fn main() {
             comandos::confirmar_transacao,
             comandos::desfazer_transacao,
             comandos::definir_auto_commit,
+            comandos::auto_commit_da_sessao,
             comandos::definir_saida_dbms,
             comandos::compilar,
             comandos::gravar_texto,

@@ -957,6 +957,10 @@ export function definirAutoCommit(sessaoId: string, ligado: boolean): Promise<vo
   return invoke("definir_auto_commit", { sessaoId, ligado });
 }
 
+export function autoCommitDaSessao(sessaoId: string): Promise<boolean> {
+  return invoke("auto_commit_da_sessao", { sessaoId });
+}
+
 export function definirSaidaDbms(
   sessaoId: string,
   ligada: boolean,

@@ -13,6 +13,14 @@ ler; parágrafos como este ficam de fora dela.
 As versões anteriores à 0.1.4 foram reconstruídas a partir do histórico do
 repositório, porque a tela de Versões só passou a existir na 0.1.4.
 
+## 0.1.116 — 15/12/2026
+
+- **Diretivas de scripts Oracle.** `SET AUTOCOMMIT OFF` agora desliga o auto-commit da sessão e atualiza a marcação da barra. `WHENEVER OSERROR EXIT ... ROLLBACK` deixa de ser enviado ao banco; o executor não realiza operações de sistema ou arquivos do SQL*Plus.
+
+## 0.1.115 — 15/12/2026
+
+- **Comentários no fim de scripts Oracle.** Trechos contendo somente comentários são ignorados, evitando o erro ORA-00900 após a execução dos comandos válidos.
+
 ## 0.1.114 — 12/12/2026
 
 - **Calendário no filtro visual do MongoDB.** O tipo Data oferece um botão para escolher o dia no calendário, preservando o horário UTC e mantendo a digitação manual.

@@ -1550,6 +1550,10 @@ pub fn executar_sql(
     }
 
     registrar("executar_sql", detalhe, || {
+        if opcoes_oracle.desabilitar_auto_commit {
+            sessao.auto_commit.store(false, std::sync::atomic::Ordering::Relaxed);
+            registro::informacao("diretiva_sqlplus", "SET AUTOCOMMIT OFF");
+        }
         if let Some(ligada) = opcoes_oracle.saida_dbms {
             let conexao = sessao.oracle()?;
             let tamanho = sessao
@@ -1756,6 +1760,12 @@ fn encerrar_transacao(sessao_id: &str, sessoes: &Sessoes, confirmar: bool) -> Re
         }
         Ok(())
     })
+}
+
+/// Estado efetivo, incluindo diretivas executadas pelo script Oracle.
+#[tauri::command]
+pub fn auto_commit_da_sessao(sessao_id: String, sessoes: State<'_, Sessoes>) -> Resultado<bool> {
+    Ok(sessoes.obter(&sessao_id)?.auto_commit.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 /// Liga ou desliga o auto-commit da aba (requisito 7).
