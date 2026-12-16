@@ -100,11 +100,15 @@ O Cururu é entregue de duas formas, que servem a momentos diferentes:
 1. **Pasta portátil** — `cururu.exe` junto com as pastas `instantclient/` e `webview2/` (WebView2 Fixed Version). Copiar a pasta para um disco local e executar deve bastar, sem instalar WebView2. Para preparar a distribuição completa e o ZIP limpo, use `ferramentas/preparar-portatil.ps1`, que compila com `--no-bundle`. Nunca envie o diretório de build inteiro.
 2. **Instalador** — `Cururu_<versão>_x64-setup.exe`, gerado **somente quando o usuário pedir** e publicado nas **Releases do repositório `yurimj/Cururu`**. Instala na pasta do usuário, sem exigir Administrador, e leva o Instant Client junto.
 
-**Proibição de gerar instalador sem pedido:** não deve ser criado, recompilado nem atualizado qualquer instalador (`setup.exe`, NSIS, MSI ou equivalente), a menos que o usuário peça **explicitamente** por um instalador. Um pedido para "gerar o executável", "gerar um novo `.exe`" ou concluir uma modificação autoriza somente o build portátil de **`src-tauri/target/release/cururu.exe`** e **não** autoriza empacotamento. O build rotineiro deve usar a opção **`--no-bundle`**:
+**Proibição de gerar instalador sem pedido:** não deve ser criado, recompilado nem atualizado qualquer instalador (`setup.exe`, NSIS, MSI ou equivalente), a menos que o usuário peça **explicitamente** por um instalador. Um pedido para "gerar o executável", "gerar um novo `.exe`" ou concluir uma modificação autoriza somente o build portátil de **`src-tauri/target/release/cururu.exe`** e **não** autoriza empacotamento. O build rotineiro deve usar **`npm run exe`**, que seleciona o perfil `rapido`, usa **`--no-bundle`** e entrega no caminho habitual:
 
 ```bash
-npm run tauri build -- --no-bundle
+npm run exe
 ```
+
+**Perfis de compilação:** `npm run exe` é o padrão para pedidos de executável do dia a dia. Usa `[profile.rapido]` (otimização nível 1, LTO desligado, 16 unidades de geração e compilação incremental), com cache em `src-tauri/target/rapido/`. O script `ferramentas/gerar-executavel.ps1` entrega uma cópia em `src-tauri/target/release/cururu.exe`, preserva os runtimes e restaura o executável anterior se a compilação falhar. A primeira compilação do perfil precisa preparar seu próprio cache; o ganho incremental aparece nas seguintes. Não use `cargo clean` na rotina.
+
+Para gerar somente o executável com as otimizações finais, use `npm run exe:final`. Esse comando usa o perfil `release` original (LTO completo e uma unidade de geração), sem instalador. `ferramentas/preparar-portatil.ps1` usa o perfil rápido por padrão; passe `-Final` para preparar uma distribuição portátil de publicação. Instaladores e GitHub Actions continuam usando `release`, nunca o perfil rápido.
 
 É por isso que `bundle.active` continua **`false`** em `tauri.conf.json`: assim, mesmo um `tauri build` sem `--no-bundle`, por esquecimento, não produz instalador nenhum. O empacotamento exige a configuração separada **`src-tauri/tauri.instalador.conf.json`** — que é onde moram o alvo NSIS, o idioma do instalador e os arquivos do Instant Client —, passada explicitamente na linha de comando:
 

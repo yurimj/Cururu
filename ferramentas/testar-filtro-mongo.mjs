@@ -44,3 +44,11 @@ for (const invalido of ['[]', 'null', '42', '{ x: }', '{ x: process.exit() }', '
   assert.throws(() => prepararFiltroMongo(invalido), invalido);
 }
 console.log('Filtros do Compass: exemplo relatado, tipos BSON, ordem, Extended JSON e entradas inválidas verificados.');
+
+const { prepararOrdenacaoMongo } = await import('../src/filtro-mongo.ts');
+assert.equal(prepararOrdenacaoMongo('{Created: -1, "LogBody.request": 1}'), '{"Created":-1,"LogBody.request":1}');
+assert.equal(prepararOrdenacaoMongo(''), '{}');
+for (const texto of ['[]', '{Created: 0}', '{Created: "1"}', '{Created: {$meta: "textScore"}}', '{"": 1}']) {
+  assert.throws(() => prepararOrdenacaoMongo(texto));
+}
+console.log('Ordenação: notação Compass, prioridade de campos, direções e entradas inválidas verificadas.');

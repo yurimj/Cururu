@@ -1,6 +1,6 @@
 //! Navegação e consultas somente leitura do MongoDB.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -22,7 +22,14 @@ const TAMANHO_DA_AMOSTRA: i64 = 12;
 const LIMITE_DE_CAMPOS: usize = 500;
 const LIMITE_DE_RESULTADO: usize = 8 * 1024 * 1024;
 
-type Amostra = Arc<OnceCell<Vec<String>>>;
+/// Metadados da amostra; valores dos documentos não são enviados ao autocomplete.
+#[derive(Clone, serde::Serialize)]
+pub struct CampoMongo {
+    pub nome: String,
+    pub tipos: Vec<String>,
+}
+
+type Amostra = Arc<OnceCell<Vec<CampoMongo>>>;
 
 pub struct Sessao {
     cliente: Client,
@@ -140,11 +147,19 @@ impl Sessao {
         colecao: &str,
         filtro: &str,
         limite: u32,
+        ordenacao: &str,
     ) -> Resultado<Vec<Value>> {
         let filtro = ler_filtro(filtro)?;
+        let ordenacao = ler_filtro(ordenacao)?;
+        for (campo, direcao) in &ordenacao {
+            if campo.trim().is_empty() || !matches!(direcao, Bson::Int32(1 | -1) | Bson::Int64(1 | -1)) {
+                return Err(Erro::novo("use 1 ou -1 na ordenação"));
+            }
+        }
         let mut cursor = self
             .colecao(banco, colecao)?
             .find(filtro)
+            .sort(ordenacao)
             .limit(i64::from(limite.clamp(1, 100)))
             .batch_size(16)
             .max_time(PRAZO)
@@ -163,7 +178,7 @@ impl Sessao {
         Ok(documentos)
     }
 
-    pub async fn campos(&self, banco: &str, colecao: &str) -> Resultado<Vec<String>> {
+    pub async fn campos(&self, banco: &str, colecao: &str) -> Resultado<Vec<CampoMongo>> {
         let alvo = self.colecao(banco, colecao)?;
         let amostra = self
             .amostras
@@ -181,14 +196,11 @@ impl Sessao {
                     .max_time(PRAZO)
                     .await
                     .map_err(erro_do_driver)?;
-                let mut campos = BTreeSet::new();
+                let mut campos = BTreeMap::new();
                 while let Some(documento) = cursor.try_next().await.map_err(erro_do_driver)? {
                     coletar_campos(&documento, "", 0, &mut campos);
-                    if campos.len() >= LIMITE_DE_CAMPOS {
-                        break;
-                    }
                 }
-                Ok::<_, Erro>(campos.into_iter().collect())
+                Ok::<_, Erro>(campos.into_iter().map(|(nome, tipos)| CampoMongo { nome, tipos: tipos.into_iter().collect() }).collect())
             })
             .await?;
         Ok(campos.clone())
@@ -229,17 +241,27 @@ fn coletar_campos(
     documento: &Document,
     prefixo: &str,
     nivel: usize,
-    campos: &mut BTreeSet<String>,
+    campos: &mut BTreeMap<String, BTreeSet<String>>,
 ) {
     if nivel >= 8 {
         return;
     }
     for (nome, valor) in documento {
-        if campos.len() >= LIMITE_DE_CAMPOS {
-            break;
-        }
         let caminho = format!("{prefixo}{nome}");
-        campos.insert(caminho.clone());
+        if campos.len() >= LIMITE_DE_CAMPOS && !campos.contains_key(&caminho) {
+            continue;
+        }
+        let tipo = match valor {
+            Bson::String(_) => "texto",
+            Bson::Int32(_) | Bson::Int64(_) | Bson::Double(_) => "numero",
+            Bson::DateTime(_) => "data",
+            Bson::Boolean(_) => "booleano",
+            Bson::Null => "nulo",
+            Bson::ObjectId(_) => "objectid",
+            Bson::Array(itens) if itens.iter().all(|item| matches!(item, Bson::String(_))) => "lista",
+            _ => "expressao",
+        };
+        campos.entry(caminho.clone()).or_default().insert(tipo.to_string());
         let prefixo_filho = format!("{caminho}.");
         match valor {
             Bson::Document(filho) => coletar_campos(filho, &prefixo_filho, nivel + 1, campos),
@@ -330,7 +352,7 @@ mod testes {
 
     #[test]
     fn amostra_inclui_campos_aninhados_e_arrays_de_documentos() {
-        let mut campos = BTreeSet::new();
+        let mut campos = BTreeMap::new();
         coletar_campos(
             &doc! { "pedido": { "codigo": 3 }, "itens": [{ "produto": "A" }] },
             "",
@@ -339,7 +361,7 @@ mod testes {
         );
         coletar_campos(&doc! { "itens": [{ "preco": 2 }] }, "", 0, &mut campos);
         assert_eq!(
-            campos.into_iter().collect::<Vec<_>>(),
+            campos.into_keys().collect::<Vec<_>>(),
             [
                 "itens",
                 "itens.preco",
@@ -348,5 +370,26 @@ mod testes {
                 "pedido.codigo"
             ]
         );
+    }
+
+    #[test]
+    fn amostra_preserva_tipos_mistos_nulos_e_tipos_bson() {
+        let mut campos = BTreeMap::new();
+        coletar_campos(&doc! {
+            "data": Bson::DateTime(mongodb::bson::DateTime::from_millis(0)),
+            "id": Bson::ObjectId(mongodb::bson::oid::ObjectId::new()),
+            "total": 3_i64, "ativo": true, "nomes": ["A", "B"],
+            "itens": [{ "preco": 2.5 }], "misto": "A"
+        }, "", 0, &mut campos);
+        coletar_campos(&doc! { "data": Bson::Null, "misto": 2 }, "", 0, &mut campos);
+        let tipos = |campo: &str| campos[campo].iter().map(String::as_str).collect::<Vec<_>>();
+        assert_eq!(tipos("data"), ["data", "nulo"]);
+        assert_eq!(tipos("id"), ["objectid"]);
+        assert_eq!(tipos("total"), ["numero"]);
+        assert_eq!(tipos("ativo"), ["booleano"]);
+        assert_eq!(tipos("nomes"), ["lista"]);
+        assert_eq!(tipos("itens"), ["expressao"]);
+        assert_eq!(tipos("itens.preco"), ["numero"]);
+        assert_eq!(tipos("misto"), ["numero", "texto"]);
     }
 }

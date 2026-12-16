@@ -48,6 +48,20 @@ este arquivo parecer sempre desatualizado.
 
 ## Decisões técnicas tomadas
 
+### Perfis de compilação
+
+Executáveis de uso diário priorizam tempo de compilação: o perfil `rapido`
+herda a configuração de produção, mas reduz a otimização para nível 1, desliga
+LTO, usa 16 unidades de geração e habilita compilação incremental. Não ativa
+as verificações de debug nem muda o modo de execução do Tauri. Seu cache fica
+separado do perfil `release`.
+
+Publicações finais mantêm o perfil `release` anterior, com LTO completo e uma
+unidade de geração, priorizando desempenho de execução. O script de entrega
+mantém o caminho do atalho e evita sobrescrever hard links do Cargo ao alternar
+os perfis. A primeira compilação de um perfil exige preparar suas dependências;
+o benefício incremental depende de preservar o diretório `target`.
+
 ### Driver Oracle e Instant Client
 
 Não existe driver Oracle puro (*thin*) maduro em Rust. As opções reais (`oracle`/ODPI-C, `sibyl`) chamam a biblioteca OCI da Oracle, que vem no **Oracle Instant Client**. Portanto o Instant Client é obrigatório na máquina que roda o app.

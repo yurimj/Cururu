@@ -128,19 +128,21 @@ export function listarColecoesMongo(sessaoId: string, banco: string): Promise<st
 }
 
 export async function consultarMongo(
-  sessaoId: string, banco: string, colecao: string, filtro: string, limite: number,
+  sessaoId: string, banco: string, colecao: string, filtro: string, limite: number, ordenacao = "{}",
 ): Promise<ValorJson[]> {
-  const { prepararFiltroMongo } = await import("./filtro-mongo");
+  const { prepararFiltroMongo, prepararOrdenacaoMongo } = await import("./filtro-mongo");
   let filtroPreparado: string;
   try {
     filtroPreparado = prepararFiltroMongo(filtro);
   } catch (erro) {
     throw new Error(`${t("filtro mongodb invalido")} ${mensagemDeErro(erro)}`);
   }
-  return invoke("consultar_mongo", { sessaoId, banco, colecao, filtro: filtroPreparado, limite });
+  return invoke("consultar_mongo", { sessaoId, banco, colecao, filtro: filtroPreparado, limite, ordenacao: prepararOrdenacaoMongo(ordenacao) });
 }
 
-export function camposMongo(sessaoId: string, banco: string, colecao: string): Promise<string[]> {
+export interface CampoMongo { nome: string; tipos: import("./filtro-visual-mongo").TipoValor[]; }
+
+export function camposMongo(sessaoId: string, banco: string, colecao: string): Promise<CampoMongo[]> {
   return invoke("campos_mongo", { sessaoId, banco, colecao });
 }
 

@@ -347,13 +347,14 @@ pub async fn consultar_mongo(
     colecao: String,
     filtro: String,
     limite: u32,
+    ordenacao: Option<String>,
     sessoes: State<'_, Sessoes>,
 ) -> Resultado<Vec<serde_json::Value>> {
     mongo::registrar("consultar_mongo", async {
         sessoes
             .obter(&sessao_id)?
             .mongo()?
-            .consultar(&banco, &colecao, &filtro, limite)
+            .consultar(&banco, &colecao, &filtro, limite, ordenacao.as_deref().unwrap_or("{}"))
             .await
     })
     .await
@@ -365,7 +366,7 @@ pub async fn campos_mongo(
     banco: String,
     colecao: String,
     sessoes: State<'_, Sessoes>,
-) -> Resultado<Vec<String>> {
+) -> Resultado<Vec<mongo::CampoMongo>> {
     mongo::registrar("campos_mongo", async {
         sessoes.obter(&sessao_id)?.mongo()?.campos(&banco, &colecao).await
     })

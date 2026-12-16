@@ -13,6 +13,32 @@ ler; parágrafos como este ficam de fora dela.
 As versões anteriores à 0.1.4 foram reconstruídas a partir do histórico do
 repositório, porque a tela de Versões só passou a existir na 0.1.4.
 
+## 0.1.121 — 16/12/2026
+
+- **Escolha do filtro antes do banco e da coleção.** A lista reúne os filtros da conexão atual e identifica seus destinos. Ao escolher um filtro, banco, coleção, condições e ordenação são selecionados automaticamente, preservando os padrões de cada coleção.
+- **Ordenação com altura automática.** No Filtro Convencional, o campo cresce e diminui conforme o conteúdo, sem cortar linhas.
+- **Alinhamento do filtro padrão.** Checkbox centralizado na linha do seletor e do botão Salvar filtro.
+
+## 0.1.120 — 16/12/2026
+
+- **Compilação rápida para uso diário.** Novo perfil incremental para gerar o executável portátil, mantendo o caminho do atalho. O perfil otimizado anterior continua disponível para publicações finais.
+
+## 0.1.119 — 16/12/2026
+
+- **Filtros salvos por coleção no MongoDB.** Salve condições e ordenação com um nome, escolha filtros salvos e defina um único padrão por conexão, banco e coleção. O padrão é carregado automaticamente ao abrir a coleção.
+- **Tipo de campo automático.** A amostra dos documentos sugere o tipo da condição, incluindo campos aninhados. A seleção manual continua disponível e tem prioridade; campos com tipos conflitantes usam Texto como padrão.
+- **Documentos mais legíveis.** Resultados em cartões, com campos e valores alinhados, cores por tipo, identificação dos tipos BSON, datas legíveis e expansão de objetos e listas.
+- **Consulta pelo campo Valor.** O campo passa a ter uma única linha e Enter aciona Consultar. O seletor de combinação mostra AND e OR.
+
+## 0.1.118 — 15/12/2026
+
+- **Lista de campos ampliada no MongoDB.** A lista do Filtro Visual pode ocupar até 560 pixels de altura e abre sobre os painéis, sem ser cortada pela área do filtro. Ajusta a posição ao espaço da janela.
+
+## 0.1.117 — 15/12/2026
+
+- **Ordenação no MongoDB.** O Filtro Visual permite escolher campos e direção crescente ou decrescente, sincronizados com o objeto de ordenação do Filtro Convencional. A ordenação é aplicada antes do limite de documentos.
+- **Lista de campos do MongoDB.** Seleção compacta com o tema do Cururu, digitação livre e navegação pelo teclado, substituindo a lista nativa de autocomplete.
+
 ## 0.1.116 — 15/12/2026
 
 - **Diretivas de scripts Oracle.** `SET AUTOCOMMIT OFF` agora desliga o auto-commit da sessão e atualiza a marcação da barra. `WHENEVER OSERROR EXIT ... ROLLBACK` deixa de ser enviado ao banco; o executor não realiza operações de sistema ou arquivos do SQL*Plus.

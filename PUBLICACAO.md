@@ -7,6 +7,18 @@ O instalador fica em `yurimj/Cururu`, junto dos fontes, acompanhado por
 `SHA256SUMS.txt` e `proveniencia.jsonl`. Existe apenas um anexo `.exe`, para
 preservar a consulta de atualização do aplicativo.
 
+## Perfis de compilação
+
+- `npm run exe`: executável de uso diário, perfil `rapido`, sem instalador.
+- `npm run exe:final`: executável com o perfil `release` original, sem instalador.
+- `ferramentas/preparar-portatil.ps1 -Final`: pasta portátil e ZIP com o perfil final.
+- O workflow de publicação e o comando de instalador continuam no perfil `release` original.
+
+O perfil rápido mantém cache incremental separado e copia o executável para
+`src-tauri/target/release/cururu.exe`, preservando o caminho do atalho.
+Não publique o binário de uso diário como se fosse a compilação final.
+A primeira compilação rápida recompila dependências para preparar o cache.
+
 ## Autenticação
 
 O workflow usa o `GITHUB_TOKEN` temporário fornecido pelo GitHub, com

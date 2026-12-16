@@ -1,4 +1,6 @@
 ﻿# Gera apenas o executável e uma distribuição portátil limpa, nunca instalador.
+param([switch]$Final)
+
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $raiz = (Get-Location).Path
@@ -22,22 +24,7 @@ if ($assinatura.Status -ne 'Valid' -or $assinatura.SignerCertificate.Subject -no
 }
 $release = Join-Path $raiz 'src-tauri/target/release'
 $exe = Join-Path $release 'cururu.exe'
-# Somente backups deste executável, dentro do diretório release conhecido.
-Get-ChildItem -LiteralPath $release -File | Where-Object { $_.Name -eq 'cururu.exe.old' -or $_.Name -like 'cururu.exe.*.old' } | ForEach-Object {
-    Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue
-}
-$backup = $null
-if (Get-Process cururu -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) {
-    $backup = "$exe.$(Get-Date -Format yyyyMMdd-HHmmss).old"
-    Move-Item -LiteralPath $exe -Destination $backup
-}
-try {
-    & npm.cmd run tauri build -- --no-bundle
-    if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar o Cururu.' }
-} catch {
-    if ($backup -and !(Test-Path $exe)) { Move-Item -LiteralPath $backup -Destination $exe }
-    throw
-}
+& "$PSScriptRoot/gerar-executavel.ps1" -Final:$Final
 $webviewDestino = Join-Path $release 'webview2'
 New-Item -ItemType Directory -Force $webviewDestino | Out-Null
 Get-ChildItem -LiteralPath $runtime | Copy-Item -Destination $webviewDestino -Recurse -Force

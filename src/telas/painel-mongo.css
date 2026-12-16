@@ -62,10 +62,16 @@
 .painel-mongo__abas { display: flex; gap: 2px; border-bottom: 1px solid var(--cor-borda); }
 .painel-mongo__abas button { border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding: 5px 12px; }
 .painel-mongo__abas [aria-selected="true"] { color: var(--cor-destaque-forte); border-bottom: 2px solid var(--cor-destaque); background: var(--cor-fundo-painel); }
-.painel-mongo__convencional { display: flex; flex-direction: column; gap: 8px; min-height: 0; max-height: 45%; }
+.painel-mongo__convencional { display: flex; flex-direction: column; gap: 8px; min-height: 0; max-height: 45%; overflow: auto; flex-shrink: 0; }
+.painel-mongo__convencional > * { flex-shrink: 0; }
+.painel-mongo__convencional > label textarea { box-sizing: border-box; width: 100%; resize: none; overflow: hidden; }
 .mongo-visual { padding: 8px; border: 1px solid var(--cor-borda); background: var(--cor-fundo-painel); max-height: 45%; overflow: auto; }
 .painel-mongo [hidden] { display: none !important; }
 .mongo-visual__acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mongo-filtros-salvos { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 10px; }
+.mongo-filtros-salvos label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mongo-filtros-salvos select { max-width: 320px; }
+.mongo-filtros-salvos label.mongo-filtros-salvos__padrao { flex-direction: row; align-items: center; align-self: end; min-height: 25px; }
 .mongo-visual__aviso { color: var(--cor-texto-suave); margin: 8px 0 0; }
 .mongo-visual__aviso:empty { display: none; }
 .mongo-visual__aviso--erro { color: var(--cor-erro); }
@@ -75,7 +81,7 @@
 .mongo-visual__linha > button { min-width: 0; width: 28px; padding: 2px; }
 .mongo-visual__linha textarea { resize: vertical; }
 .mongo-visual__valor { display: flex; align-items: center; gap: 4px; position: relative; }
-.mongo-visual__valor textarea { flex: 1; }
+.mongo-visual__valor input[type="text"] { flex: 1; }
 .mongo-visual__valor .mongo-visual__calendario { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; pointer-events: none; }
 .mongo-visual__abrir-calendario { flex: 0 0 28px; min-width: 0; padding: 3px; display: inline-flex; justify-content: center; }
 .mongo-visual__abrir-calendario svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
@@ -120,4 +126,37 @@
 
 .painel-mongo__campos {
   padding-inline-start: 18px;
+}
+
+.mongo-campo { position: relative; display: block; min-width: 0; }
+.mongo-campo > input { width: 100%; box-sizing: border-box; }
+.mongo-campo__lista { position: fixed; inset: auto; margin: 0; padding: 0; box-sizing: border-box; max-width: none; max-height: none; overflow: auto; overscroll-behavior: contain; background: var(--cor-fundo-painel); color: var(--cor-texto); border: 1px solid var(--cor-borda); box-shadow: 0 3px 8px #0004; font-family: Consolas, monospace; }
+.mongo-campo__lista [role="option"] { padding: 4px 8px; cursor: pointer; overflow-wrap: anywhere; }
+.mongo-campo__lista [role="option"]:hover, .mongo-campo__lista [aria-selected="true"] { background: var(--cor-destaque); color: var(--cor-fundo); }
+.mongo-ordem__linha { display: flex; gap: 8px; align-items: end; margin-bottom: 8px; }
+.mongo-ordem__linha label { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.painel-mongo__convencional > label { display: flex; flex-direction: column; gap: 4px; }
+.mongo-documento { border: 1px solid var(--cor-borda-suave); border-radius: 6px; margin: 0 0 10px; overflow: hidden; background: var(--cor-fundo-painel); }
+.mongo-documento__cabecalho { padding: 10px 12px !important; background: var(--cor-fundo-barra); }
+.mongo-documento__titulo { font-family: "Segoe UI", sans-serif; font-weight: 600; }
+.mongo-documento__identificador { display: inline-block; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; margin-left: 16px; font-size: 11px; color: var(--cor-texto-suave); }
+.mongo-documento__corpo { padding: 4px 12px 8px; }
+.mongo-documento__linha, .mongo-documento__ramo > summary { display: grid; grid-template-columns: minmax(110px, 24%) minmax(0, 1fr) 80px; gap: 12px; padding: 7px 8px !important; border-bottom: 1px solid var(--cor-borda-suave); align-items: start; font-size: 12px; line-height: 1.6; }
+.mongo-documento__linha:last-child { border-bottom: 0; }
+.mongo-documento__linha:hover, .mongo-documento__ramo > summary:hover { background: var(--cor-hover-suave); }
+.mongo-documento__chave { color: var(--mongo-campo); overflow-wrap: anywhere; font-weight: 600; }
+.mongo-documento__valor { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; user-select: text; }
+.mongo-documento__valor--texto { color: var(--mongo-texto); }
+.mongo-documento__valor--numero { color: var(--mongo-numero); }
+.mongo-documento__valor--booleano, .mongo-documento__valor--bson { color: var(--mongo-construtor); }
+.mongo-documento__valor--nulo { color: var(--cor-texto-suave); font-style: italic; }
+.mongo-documento__tipo { font: 10px/1.8 "Segoe UI", sans-serif; color: var(--cor-texto-suave); border: 1px solid var(--cor-borda-suave); border-radius: 4px; padding: 0 6px; justify-self: end; }
+.mongo-documento__contagem { color: var(--cor-texto-suave); font-family: "Segoe UI", sans-serif; }
+.mongo-documento__ramo > summary .mongo-documento__chave::before { content: "▸"; display: inline-block; margin-right: 6px; }
+.mongo-documento__ramo[open] > summary .mongo-documento__chave::before { content: "▾"; }
+.mongo-documento__filhos { margin-left: 16px; border-left: 2px solid var(--cor-borda-suave); padding-left: 8px; }
+@media (max-width: 600px) {
+  .mongo-documento__linha, .mongo-documento__ramo > summary { grid-template-columns: minmax(80px, 30%) minmax(0, 1fr); gap: 6px; }
+  .mongo-documento__tipo { grid-column: 2; justify-self: start; }
+  .mongo-documento__identificador { max-width: 48%; }
 }

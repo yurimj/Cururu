@@ -1,6 +1,6 @@
 [package]
 name = "cururu"
-version = "0.1.116"
+version = "0.1.121"
 description = "Cliente Oracle leve"
 authors = ["yurimj"]
 license-file = "../LICENCA.md"
@@ -41,8 +41,15 @@ tokio-util = { version = "0.7.19", features = ["compat"] }
 flate2 = "1.1"
 
 [profile.release]
-# Foco do projeto é consumo de memória e velocidade; tempo de compilação e
-# tamanho do binário não são critério (ver premissas.md).
+# Publicações finais priorizam memória e velocidade de execução.
 lto = true
 codegen-units = 1
 strip = true
+
+# Executáveis do dia a dia: cache próprio, sem alterar o perfil de publicação.
+[profile.rapido]
+inherits = "release"
+opt-level = 1
+lto = "off"
+codegen-units = 16
+incremental = true

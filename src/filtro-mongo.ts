@@ -17,3 +17,14 @@ export function prepararFiltroMongo(texto: string): string {
   }
   return EJSON.stringify(filtro, { relaxed: false });
 }
+
+/** A ordem das propriedades define a prioridade dos campos no sort. */
+export function prepararOrdenacaoMongo(texto: string): string {
+  const documento = JSON.parse(prepararFiltroMongo(texto));
+  for (const [campo, valor] of Object.entries(documento)) {
+    const direcao = typeof valor === "object" && valor !== null ? Number((valor as Record<string, unknown>).$numberInt) : valor;
+    if (!campo.trim() || ![1, -1].includes(direcao as number)) throw new Error("Use 1 ou -1 na ordenação.");
+    documento[campo] = Number(direcao);
+  }
+  return JSON.stringify(documento);
+}

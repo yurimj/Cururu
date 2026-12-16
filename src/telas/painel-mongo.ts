@@ -9,7 +9,10 @@ import { EditorView, keymap } from "@codemirror/view";
 import * as api from "../api";
 import { t } from "../idioma";
 import type { ContextoDeConexao } from "./arvore-objetos";
+import { prepararOrdenacaoMongo } from "../filtro-mongo";
 import { FiltroVisual } from "./filtro-visual-mongo";
+import { apresentarDocumento } from "./documentos-mongo";
+import { FiltrosSalvosMongo } from "./filtros-salvos-mongo";
 
 const FILTRO_INICIAL = "{}";
 const DESTAQUE_FILTRO = HighlightStyle.define([
@@ -31,12 +34,26 @@ export class PainelMongo {
   private readonly resultados = document.createElement("div");
   private readonly editor: EditorView;
   private readonly visual: FiltroVisual;
+  private readonly filtrosSalvos: FiltrosSalvosMongo;
   private alterandoPeloVisual = false;
   private visualInvalido = false;
+  private ordemInvalida = false;
   private campos: string[] = [];
+  private readonly ordenacao = document.createElement("textarea");
+  private larguraOrdenacao = 0;
+  private readonly observarOrdenacao = new ResizeObserver(entradas => {
+    const largura = entradas[0]?.contentRect.width ?? 0;
+    if (largura > 0 && largura !== this.larguraOrdenacao) {
+      this.larguraOrdenacao = largura;
+      this.ajustarAlturaOrdenacao();
+    }
+  });
+  private readonly ordemVisual = document.createElement("div");
   private geracao = 0;
   private consultando = false;
   private encerrado = false;
+  private readonly bancosCarregados: Promise<void>;
+  private navegacaoFiltro = 0;
 
   constructor(private readonly contexto: ContextoDeConexao) {
     this.elemento.className = "painel-mongo";
@@ -103,7 +120,27 @@ export class PainelMongo {
     abas.setAttribute("aria-label", t("filtro mongodb"));
     const convencional = document.createElement("div");
     convencional.className = "painel-mongo__convencional";
-    convencional.append(legenda, montagem);
+    this.ordenacao.value = "{}";
+    this.ordenacao.rows = 2;
+    this.ordenacao.addEventListener("input", () => this.desenharOrdem());
+    convencional.append(legenda, montagem, rotular(t("mongo ordenacao"), this.ordenacao));
+    this.visual.elemento.append(this.ordemVisual);
+    this.filtrosSalvos = new FiltrosSalvosMongo(
+      () => this.visualInvalido || this.ordemInvalida ? null : {
+        filtro: this.editor.state.doc.toString(), ordenacao: this.ordenacao.value,
+      },
+      salvo => {
+        this.visualInvalido = false;
+        this.editor.dispatch({ changes: { from: 0, to: this.editor.state.doc.length, insert: salvo.filtro } });
+        this.visual.receber(salvo.filtro);
+        this.ordenacao.value = salvo.ordenacao;
+        this.desenharOrdem();
+      },
+      (texto, erro) => this.status(texto, erro),
+      (banco, colecao) => this.selecionarDestinoDoFiltro(banco, colecao),
+    );
+    this.filtrosSalvos.contexto(this.contexto.perfil.id, "", "");
+    this.desenharOrdem();
     const paineis = [this.visual.elemento, convencional];
     const botoes = ["mongo visual", "mongo convencional"].map(chave => {
       const botao = document.createElement("button");
@@ -116,10 +153,10 @@ export class PainelMongo {
       if (this.visualInvalido && indice === 1) return;
       paineis.forEach((painel, i) => { painel.hidden = i !== indice; });
       botoes.forEach((botao, i) => { botao.setAttribute("aria-selected", String(i === indice)); botao.tabIndex = i === indice ? 0 : -1; });
-      if (indice === 1) { this.editor.requestMeasure(); this.editor.focus(); }
+      if (indice === 1) { this.ajustarAlturaOrdenacao(); this.editor.requestMeasure(); this.editor.focus(); }
     };
     botoes.forEach((botao, i) => {
-      const id = `mongo-filtro-${this.visual.elemento.querySelector("datalist")!.id}-${i}`;
+      const id = `mongo-filtro-${this.visual.identificador}-${i}`;
       botao.id = `${id}-aba`;
       botao.setAttribute("aria-controls", id);
       paineis[i].id = id;
@@ -134,16 +171,20 @@ export class PainelMongo {
       });
     });
     selecionar(0);
-    this.elemento.append(barra, abas, this.visual.elemento, convencional, this.estado, this.resultados);
+    this.elemento.append(this.filtrosSalvos.elemento, barra, abas, this.visual.elemento, convencional, this.estado, this.resultados);
+    this.observarOrdenacao.observe(this.ordenacao);
     this.visual.elemento.addEventListener("keydown", evento => {
-      if (evento.ctrlKey && evento.key === "Enter") { evento.preventDefault(); void this.executar(); }
+      if (evento.isComposing || evento.key !== "Enter") return;
+      const noValor = evento.target instanceof HTMLInputElement
+        && evento.target.matches('.mongo-visual__valor input[type="text"]');
+      if (evento.ctrlKey || noValor) { evento.preventDefault(); this.consultar.click(); }
     });
 
-    this.banco.addEventListener("change", () => void this.carregarColecoes());
-    this.colecao.addEventListener("change", () => this.selecionarColecao());
+    this.banco.addEventListener("change", () => { this.navegacaoFiltro++; void this.carregarColecoes(); });
+    this.colecao.addEventListener("change", () => { this.navegacaoFiltro++; this.selecionarColecao(); });
     this.consultar.addEventListener("click", () => void this.executar());
     this.atualizarBotoes();
-    void this.carregarBancos();
+    this.bancosCarregados = this.carregarBancos();
   }
 
   focar(): void {
@@ -154,6 +195,7 @@ export class PainelMongo {
 
   encerrar(): void {
     this.encerrado = true;
+    this.observarOrdenacao.disconnect();
     this.editor.destroy();
   }
 
@@ -164,31 +206,50 @@ export class PainelMongo {
       if (this.encerrado) return;
       this.preencher(this.banco, bancos, t("escolher banco mongodb"), this.contexto.banco);
       this.status(bancos.length ? "" : t("nenhum banco acessivel"));
-      if (this.banco.value) await this.carregarColecoes(this.contexto.colecao);
+      if (this.banco.value) await this.carregarColecoes(this.contexto.colecao, this.navegacaoFiltro === 0);
     } catch (erro) {
       this.status(api.mensagemDeErro(erro), true);
     }
   }
 
-  private async carregarColecoes(inicial?: string): Promise<void> {
+  private async selecionarDestinoDoFiltro(banco: string, colecao: string): Promise<boolean> {
+    const navegacao = ++this.navegacaoFiltro;
+    await this.bancosCarregados;
+    if (this.encerrado || navegacao !== this.navegacaoFiltro) return false;
+    if (!Array.from(this.banco.options).some(opcao => opcao.value === banco)) {
+      this.status(t("mongo destino filtro indisponivel"), true);
+      return false;
+    }
+    this.banco.value = banco;
+    return this.carregarColecoes(colecao, false);
+  }
+
+  private async carregarColecoes(inicial?: string, executarInicial = true): Promise<boolean> {
     this.preencher(this.colecao, [], t("escolher colecao mongodb"));
     const geracao = this.selecionarColecao();
     const banco = this.banco.value;
-    if (!banco) return;
+    if (!banco) return false;
     this.status(t("carregando"));
     try {
       const colecoes = await api.listarColecoesMongo(this.contexto.sessaoId, banco);
-      if (!this.vigente(geracao)) return;
+      if (!this.vigente(geracao)) return false;
       this.preencher(this.colecao, colecoes, t("escolher colecao mongodb"), inicial);
       this.selecionarColecao();
       if (!colecoes.length) this.status(t("nenhuma colecao"));
-      if (inicial && this.colecao.value === inicial) await this.executar();
+      if (inicial && this.colecao.value !== inicial) {
+        this.status(t("mongo destino filtro indisponivel"), true);
+        return false;
+      }
+      if (inicial && executarInicial) await this.executar();
+      return true;
     } catch (erro) {
       if (this.vigente(geracao)) this.status(api.mensagemDeErro(erro), true);
+      return false;
     }
   }
 
   private selecionarColecao(): number {
+    this.filtrosSalvos.contexto(this.contexto.perfil.id, this.banco.value, this.colecao.value);
     const geracao = ++this.geracao;
     this.campos = [];
     this.visual.sugerir([]);
@@ -200,7 +261,7 @@ export class PainelMongo {
       void api.camposMongo(this.contexto.sessaoId, this.banco.value, this.colecao.value)
         .then((campos) => {
           if (!this.vigente(geracao)) return;
-          this.campos = campos;
+          this.campos = campos.map(campo => campo.nome);
           this.visual.sugerir(campos);
           if (campos.length && this.editor.hasFocus && this.editor.state.doc.toString() !== FILTRO_INICIAL) {
             startCompletion(this.editor);
@@ -212,7 +273,7 @@ export class PainelMongo {
   }
 
   private async executar(): Promise<void> {
-    if (!this.colecao.value || this.consultando || this.visualInvalido) return;
+    if (!this.colecao.value || this.consultando || this.visualInvalido || this.ordemInvalida) return;
     const geracao = this.geracao;
     this.consultando = true;
     this.atualizarBotoes();
@@ -221,11 +282,11 @@ export class PainelMongo {
     try {
       const documentos = await api.consultarMongo(
         this.contexto.sessaoId, this.banco.value, this.colecao.value,
-        this.editor.state.doc.toString(), Number(this.limite.value),
+        this.editor.state.doc.toString(), Number(this.limite.value), this.ordenacao.value,
       );
       if (!this.vigente(geracao)) return;
       this.resultados.replaceChildren(...documentos.map((documento, indice) =>
-        ramo(t("documento mongodb n", { n: indice + 1 }), documento),
+        apresentarDocumento(documento, indice),
       ));
       this.status(documentos.length
         ? t("documentos mongodb", { quantidade: documentos.length })
@@ -263,6 +324,69 @@ export class PainelMongo {
     };
   }
 
+  private ajustarAlturaOrdenacao(): void {
+    if (!this.ordenacao.getClientRects().length) return;
+    this.ordenacao.style.height = "auto";
+    const estilo = getComputedStyle(this.ordenacao);
+    const bordas = parseFloat(estilo.borderTopWidth) + parseFloat(estilo.borderBottomWidth);
+    this.ordenacao.style.height = `${this.ordenacao.scrollHeight + bordas}px`;
+  }
+
+  private desenharOrdem(): void {
+    this.ajustarAlturaOrdenacao();
+    this.ordemInvalida = false;
+    this.atualizarBotoes();
+    this.ordemVisual.replaceChildren();
+    const titulo = document.createElement("p");
+    titulo.textContent = t("mongo ordenacao");
+    this.ordemVisual.append(titulo);
+    let ordem: Record<string, number>;
+    try { ordem = JSON.parse(prepararOrdenacaoMongo(this.ordenacao.value)); }
+    catch {
+      this.ordemInvalida = true;
+      this.atualizarBotoes();
+      const aviso = document.createElement("p");
+      aviso.textContent = t("mongo ordenacao invalida");
+      aviso.className = "mongo-visual__aviso--erro";
+      this.ordemVisual.append(aviso);
+      return;
+    }
+    const itens = Object.entries(ordem);
+    const avisoOrdem = document.createElement("p");
+    avisoOrdem.className = "mongo-visual__aviso--erro";
+    this.ordemVisual.append(avisoOrdem);
+    const publicar = () => {
+      this.ordemInvalida = itens.some(([campo], i) => !campo.trim() || itens.findIndex(([outro]) => campo === outro) !== i);
+      this.atualizarBotoes();
+      avisoOrdem.textContent = this.ordemInvalida ? t("mongo ordem completar") : "";
+      if (this.ordemInvalida) return;
+      this.ordenacao.value = JSON.stringify(Object.fromEntries(itens), null, 2);
+    };
+    itens.forEach((item, indice) => {
+      const linha = document.createElement("div");
+      linha.className = "mongo-ordem__linha";
+      const campo = this.visual.campo(item[0], valor => { item[0] = valor; publicar(); });
+      const direcao = document.createElement("select");
+      direcao.append(new Option(t("mongo crescente"), "1"), new Option(t("mongo decrescente"), "-1"));
+      direcao.value = String(item[1]);
+      direcao.addEventListener("change", () => { item[1] = Number(direcao.value); publicar(); });
+      const remover = document.createElement("button");
+      remover.textContent = "×";
+      remover.setAttribute("aria-label", t("mongo remover"));
+      remover.addEventListener("click", () => { itens.splice(indice, 1); publicar(); this.desenharOrdem(); });
+      linha.append(rotular(t("mongo campo"), campo), rotular(t("mongo direcao"), direcao), remover);
+      this.ordemVisual.append(linha);
+    });
+    const adicionar = document.createElement("button");
+    adicionar.textContent = t("mongo adicionar ordem");
+    adicionar.addEventListener("click", () => {
+      const campo = [...this.campos, "_id"].find(campo => !(campo in ordem)) ?? "";
+      if (!campo) return;
+      itens.push([campo, 1]); publicar(); this.desenharOrdem();
+    });
+    this.ordemVisual.append(adicionar);
+  }
+
   private vigente(geracao: number): boolean {
     return !this.encerrado && this.geracao === geracao;
   }
@@ -274,7 +398,7 @@ export class PainelMongo {
   }
 
   private atualizarBotoes(): void {
-    this.consultar.disabled = !this.colecao.value || this.consultando || this.visualInvalido;
+    this.consultar.disabled = !this.colecao.value || this.consultando || this.visualInvalido || this.ordemInvalida;
   }
 
   private status(texto: string, erro = false): void {
@@ -287,39 +411,4 @@ function rotular(texto: string, controle: HTMLElement): HTMLLabelElement {
   const rotulo = document.createElement("label");
   rotulo.append(texto, controle);
   return rotulo;
-}
-
-// Extended JSON mantém tipos do BSON, inclusive inteiros de 64 bits. A árvore
-// mostra esses valores na forma canônica e abre objetos e arrays sob demanda.
-const ESCALARES_BSON = new Set([
-  "$oid", "$date", "$numberInt", "$numberLong", "$numberDouble", "$numberDecimal",
-  "$binary", "$regularExpression", "$timestamp", "$minKey", "$maxKey", "$symbol",
-  "$undefined", "$dbPointer",
-]);
-
-function ramo(nome: string, valor: api.ValorJson): HTMLElement {
-  const composto = valor !== null && typeof valor === "object";
-  if (composto) {
-    const chaves = Object.keys(valor);
-    if (Array.isArray(valor) || chaves.length !== 1 || !ESCALARES_BSON.has(chaves[0])) {
-      const detalhes = document.createElement("details");
-      const resumo = document.createElement("summary");
-      resumo.textContent = `${nome}  ${Array.isArray(valor) ? `[${valor.length}]` : "{…}"}`;
-      detalhes.append(resumo);
-      detalhes.addEventListener("toggle", () => {
-        if (detalhes.open && detalhes.childElementCount === 1) {
-          const filhos = document.createElement("div");
-          filhos.className = "painel-mongo__campos";
-          for (const [campo, dado] of Object.entries(valor)) filhos.append(ramo(campo, dado));
-          detalhes.append(filhos);
-        }
-      });
-      return detalhes;
-    }
-  }
-  const linha = document.createElement("div");
-  const dado = document.createElement("code");
-  dado.textContent = JSON.stringify(valor);
-  linha.append(`${nome}: `, dado);
-  return linha;
 }
