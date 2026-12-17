@@ -124,6 +124,7 @@ fn main() {
             comandos::listar_colecoes_mongo,
             comandos::consultar_mongo,
             comandos::campos_mongo,
+            comandos::sugerir_valores_mongo,
             comandos::conectar,
             comandos::conectar_irma,
             comandos::listar_bancos,

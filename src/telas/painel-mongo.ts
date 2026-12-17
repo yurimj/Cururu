@@ -11,7 +11,7 @@ import { t } from "../idioma";
 import type { ContextoDeConexao } from "./arvore-objetos";
 import { prepararOrdenacaoMongo } from "../filtro-mongo";
 import { FiltroVisual } from "./filtro-visual-mongo";
-import { apresentarDocumento } from "./documentos-mongo";
+import { ResultadosMongo } from "./resultados-mongo";
 import { FiltrosSalvosMongo } from "./filtros-salvos-mongo";
 
 const FILTRO_INICIAL = "{}";
@@ -29,9 +29,10 @@ export class PainelMongo {
   private readonly banco = document.createElement("select");
   private readonly colecao = document.createElement("select");
   private readonly limite = document.createElement("select");
+  private readonly timeout = document.createElement("input");
   private readonly consultar = document.createElement("button");
   private readonly estado = document.createElement("div");
-  private readonly resultados = document.createElement("div");
+  private readonly resultados = new ResultadosMongo();
   private readonly editor: EditorView;
   private readonly visual: FiltroVisual;
   private readonly filtrosSalvos: FiltrosSalvosMongo;
@@ -63,6 +64,9 @@ export class PainelMongo {
     this.preencher(this.colecao, [], t("escolher colecao mongodb"));
     for (const limite of [25, 50, 100]) this.limite.add(new Option(String(limite), String(limite)));
     this.limite.value = "50";
+    Object.assign(this.timeout, {
+      type: "number", min: "0", max: "4294967295", step: "1", required: true, value: "12",
+    });
     this.consultar.textContent = t("consultar mongodb");
     this.consultar.title = `${t("consultar mongodb")} (Ctrl+Enter)`;
     const modo = document.createElement("span");
@@ -72,6 +76,7 @@ export class PainelMongo {
       rotular(t("banco de dados"), this.banco),
       rotular(t("colecao mongodb"), this.colecao),
       rotular(t("limite mongodb"), this.limite),
+      rotular(t("timeout mongodb"), this.timeout),
       this.consultar,
       modo,
     );
@@ -113,7 +118,6 @@ export class PainelMongo {
     });
     this.estado.className = "painel-mongo__estado";
     this.estado.setAttribute("role", "status");
-    this.resultados.className = "painel-mongo__resultados";
     const abas = document.createElement("div");
     abas.className = "painel-mongo__abas";
     abas.setAttribute("role", "tablist");
@@ -171,7 +175,7 @@ export class PainelMongo {
       });
     });
     selecionar(0);
-    this.elemento.append(this.filtrosSalvos.elemento, barra, abas, this.visual.elemento, convencional, this.estado, this.resultados);
+    this.elemento.append(this.filtrosSalvos.elemento, barra, abas, this.visual.elemento, convencional, this.estado, this.resultados.elemento);
     this.observarOrdenacao.observe(this.ordenacao);
     this.visual.elemento.addEventListener("keydown", evento => {
       if (evento.isComposing || evento.key !== "Enter") return;
@@ -253,8 +257,21 @@ export class PainelMongo {
     const geracao = ++this.geracao;
     this.campos = [];
     this.visual.sugerir([]);
+    const bancoValores = this.banco.value;
+    const colecaoValores = this.colecao.value;
+    const cacheValores = new Map<string, string[]>();
+    this.visual.sugerirValores(colecaoValores ? async (campo, texto) => {
+      const chave = JSON.stringify([campo, texto]);
+      const existente = cacheValores.get(chave);
+      if (existente) return existente;
+      const valores = await api.sugerirValoresMongo(this.contexto.sessaoId, bancoValores, colecaoValores, campo, texto);
+      if (!this.vigente(geracao)) return [];
+      if (cacheValores.size >= 100) cacheValores.delete(cacheValores.keys().next().value!);
+      cacheValores.set(chave, valores);
+      return valores;
+    } : undefined);
     this.consultando = false;
-    this.resultados.replaceChildren();
+    this.resultados.receber([]);
     this.status("");
     this.atualizarBotoes();
     if (this.colecao.value) {
@@ -274,20 +291,20 @@ export class PainelMongo {
 
   private async executar(): Promise<void> {
     if (!this.colecao.value || this.consultando || this.visualInvalido || this.ordemInvalida) return;
+    if (!this.timeout.reportValidity()) return;
     const geracao = this.geracao;
     this.consultando = true;
     this.atualizarBotoes();
-    this.resultados.replaceChildren();
+    this.resultados.receber([]);
     this.status(t("carregando"));
     try {
       const documentos = await api.consultarMongo(
         this.contexto.sessaoId, this.banco.value, this.colecao.value,
         this.editor.state.doc.toString(), Number(this.limite.value), this.ordenacao.value,
+        this.timeout.valueAsNumber,
       );
       if (!this.vigente(geracao)) return;
-      this.resultados.replaceChildren(...documentos.map((documento, indice) =>
-        apresentarDocumento(documento, indice),
-      ));
+      this.resultados.receber(documentos);
       this.status(documentos.length
         ? t("documentos mongodb", { quantidade: documentos.length })
         : t("nenhum documento mongodb"));

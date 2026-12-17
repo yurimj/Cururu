@@ -13,6 +13,22 @@ ler; parágrafos como este ficam de fora dela.
 As versões anteriores à 0.1.4 foram reconstruídas a partir do histórico do
 repositório, porque a tela de Versões só passou a existir na 0.1.4.
 
+## 0.1.125 — 17/12/2026
+
+- MongoDB: o campo Timeout entre Limite e Consultar permite definir o prazo da consulta em segundos. O padrão é 12 segundos. Use 0 para consultar sem limite de tempo imposto pelo Cururu.
+
+## 0.1.124 — 17/12/2026
+
+- **Nome sugerido ao salvar filtro MongoDB.** O diálogo mantém o nome do filtro carregado ao salvar alterações, inclusive quando ele é o padrão da coleção. O nome continua editável para salvar uma cópia, e substituir um filtro existente pede confirmação.
+
+## 0.1.123 — 17/12/2026
+
+- **Texto e cópia dos documentos do MongoDB.** Os resultados podem ser exibidos como documentos ou texto JSON completo. Novos botões copiam todos os documentos exibidos como texto ou tabela para colar no Excel, incluindo os recolhidos. A tabela reúne campos diferentes em colunas e mantém objetos e listas como JSON nas células.
+
+## 0.1.122 — 17/12/2026
+
+- **Sugestões de valores no MongoDB.** No Filtro Visual, condições do tipo Texto sugerem até 50 valores distintos da coleção após dois caracteres e uma pausa na digitação, com o mesmo visual e navegação por teclado da lista de campos. A busca tem prazo limitado e cache; a digitação livre continua disponível.
+
 ## 0.1.121 — 16/12/2026
 
 - **Escolha do filtro antes do banco e da coleção.** A lista reúne os filtros da conexão atual e identifica seus destinos. Ao escolher um filtro, banco, coleção, condições e ordenação são selecionados automaticamente, preservando os padrões de cada coleção.

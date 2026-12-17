@@ -55,7 +55,18 @@ export class FiltroVisual {
     for (const ajustar of this.ajustesAutomaticos.values()) ajustar();
   }
 
-  campo(valor: string, aoAlterar: (valor: string) => void): HTMLElement {
+  private buscarValores?: (campo: string, texto: string) => Promise<string[]>;
+  private geracaoValores = 0;
+  private invalidarValores = new Set<() => void>();
+  private fecharSugestoes = new WeakMap<HTMLInputElement, () => void>();
+
+  sugerirValores(buscar?: (campo: string, texto: string) => Promise<string[]>): void {
+    this.buscarValores = buscar;
+    this.geracaoValores++;
+    for (const invalidar of this.invalidarValores) invalidar();
+  }
+
+  campo(valor: string, aoAlterar: (valor: string) => void, buscar?: (texto: string) => Promise<string[]>, habilitado = () => true): HTMLElement {
     const conjunto = document.createElement("span");
     conjunto.className = "mongo-campo";
     const entrada = document.createElement("input");
@@ -94,7 +105,11 @@ export class FiltroVisual {
       document.removeEventListener("scroll", aoRolar, true);
     };
     lista.addEventListener("toggle", () => { if (!lista.matches(":popover-open")) limparEventos(); });
+    let pedido = 0;
+    let espera: ReturnType<typeof setTimeout> | undefined;
     const fechar = () => {
+      pedido++;
+      clearTimeout(espera);
       if (lista.matches(":popover-open")) lista.hidePopover();
       limparEventos();
       lista.hidden = true;
@@ -102,10 +117,10 @@ export class FiltroVisual {
       entrada.removeAttribute("aria-activedescendant");
     };
     const escolher = (campo: string) => { entrada.value = campo; aoAlterar(campo); fechar(); };
-    const abrir = () => {
+    const mostrar = (sugestoes: string[]) => {
       ativo = -1;
       entrada.removeAttribute("aria-activedescendant");
-      opcoes = this.campos.filter(campo => campo.toLowerCase().includes(entrada.value.toLowerCase()));
+      opcoes = sugestoes;
       lista.replaceChildren(...opcoes.map((campo, i) => {
         const item = document.createElement("div");
         item.id = `${lista.id}-${i}`;
@@ -122,6 +137,22 @@ export class FiltroVisual {
       document.addEventListener("scroll", aoRolar, true);
       entrada.setAttribute("aria-expanded", "true");
     };
+    const abrir = () => {
+      if (!buscar) { mostrar(this.campos.filter(campo => campo.toLowerCase().includes(entrada.value.toLowerCase()))); return; }
+      fechar();
+      const atual = pedido;
+      const geracao = this.geracaoValores;
+      const texto = entrada.value;
+      if (!habilitado() || Array.from(texto).length < 2 || texto.length > 256) return;
+      espera = setTimeout(() => {
+        void buscar(texto).then(sugestoes => {
+          if (atual !== pedido || geracao !== this.geracaoValores || !entrada.isConnected || document.activeElement !== entrada) return;
+          mostrar(sugestoes);
+        }).catch(() => { if (atual === pedido) fechar(); });
+      }, 300);
+    };
+    if (buscar) this.invalidarValores.add(fechar);
+    this.fecharSugestoes.set(entrada, fechar);
     entrada.addEventListener("focus", abrir);
     entrada.addEventListener("click", abrir);
     entrada.addEventListener("input", () => { aoAlterar(entrada.value); abrir(); });
@@ -171,6 +202,8 @@ export class FiltroVisual {
   }
 
   private desenhar(): void {
+    for (const invalidar of this.invalidarValores) invalidar();
+    this.invalidarValores.clear();
     this.ajustesAutomaticos.clear();
     this.aviso.classList.remove("mongo-visual__aviso--erro");
     this.aviso.textContent = this.filtro.condicoes.length ? "" : t("mongo sem condicoes");
@@ -198,7 +231,9 @@ export class FiltroVisual {
         this.tiposManuais.set(condicao, condicao.valor !== "" || condicao.tipo !== "texto");
       }
       let ajustarTipo = () => {};
+      let fecharValores = () => {};
       const campo = this.campo(condicao.campo, valor => {
+        fecharValores();
         condicao.campo = valor;
         ajustarTipo();
         this.publicar();
@@ -209,7 +244,11 @@ export class FiltroVisual {
       const tipo = document.createElement("select");
       for (const [valor, chave] of TIPOS) tipo.add(new Option(t(chave), valor));
       tipo.value = condicao.tipo;
-      const valor = document.createElement("input");
+      const sugestoesValor = this.campo(condicao.valor, texto => { condicao.valor = texto; this.publicar(); },
+        texto => condicao.tipo === "texto" && condicao.campo && this.buscarValores
+          ? this.buscarValores(condicao.campo, texto) : Promise.resolve([]), () => condicao.tipo === "texto" && !!condicao.campo);
+      const valor = sugestoesValor.querySelector("input")!;
+      fecharValores = this.fecharSugestoes.get(valor)!;
       valor.type = "text";
       valor.setAttribute("aria-label", t("valor"));
       const conjuntoValor = document.createElement("span");
@@ -231,7 +270,7 @@ export class FiltroVisual {
       desenho.setAttribute("d", "M7 2v4M17 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z");
       icone.append(desenho);
       abrirCalendario.append(icone);
-      conjuntoValor.append(valor, calendario, abrirCalendario);
+      conjuntoValor.append(sugestoesValor, calendario, abrirCalendario);
       const atualizarCalendario = () => {
         const data = new Date(condicao.valor);
         calendario.value = Number.isFinite(data.getTime()) ? data.toISOString().slice(0, 10) : "";
@@ -251,6 +290,7 @@ export class FiltroVisual {
         valor.focus();
       });
       const ajustarValor = () => {
+        fecharValores();
         valor.value = condicao.valor;
         valor.disabled = condicao.tipo === "nulo";
         abrirCalendario.hidden = calendario.hidden = condicao.tipo !== "data";
@@ -287,7 +327,7 @@ export class FiltroVisual {
         if (operador.value === "$size") { condicao.tipo = "numero"; condicao.valor = "0"; }
         tipo.value = condicao.tipo; ajustarTipo(); ajustarValor(); this.publicar();
       });
-      valor.addEventListener("input", () => { condicao.valor = valor.value; this.publicar(); });
+
       linha.append(rotular("mongo campo", campo), rotular("operador", operador), rotular("tipo", tipo), rotular("valor", conjuntoValor));
     }
     const remover = document.createElement("button");

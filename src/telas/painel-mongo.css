@@ -36,6 +36,10 @@
   gap: 4px;
 }
 
+.painel-mongo__barra input[type="number"] {
+  width: 12ch;
+}
+
 .painel-mongo__barra select {
   max-width: 250px;
 }
@@ -160,3 +164,12 @@
   .mongo-documento__tipo { grid-column: 2; justify-self: start; }
   .mongo-documento__identificador { max-width: 48%; }
 }
+
+.mongo-visual__valor > .mongo-campo { flex: 1; }
+
+.mongo-resultados { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; }
+.mongo-resultados__barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-shrink: 0; }
+.mongo-resultados__barra label { display: flex; align-items: center; gap: 8px; }
+.mongo-resultados__aviso { color: var(--cor-texto-suave); }
+.mongo-resultados__aviso:empty { display: none; }
+.mongo-resultados__texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: Consolas, monospace; user-select: text; }

@@ -348,13 +348,15 @@ pub async fn consultar_mongo(
     filtro: String,
     limite: u32,
     ordenacao: Option<String>,
+    timeout_segundos: u32,
     sessoes: State<'_, Sessoes>,
 ) -> Resultado<Vec<serde_json::Value>> {
-    mongo::registrar("consultar_mongo", async {
+    let prazo = (timeout_segundos > 0).then(|| std::time::Duration::from_secs(timeout_segundos.into()));
+    mongo::registrar_com_prazo("consultar_mongo", prazo, async {
         sessoes
             .obter(&sessao_id)?
             .mongo()?
-            .consultar(&banco, &colecao, &filtro, limite, ordenacao.as_deref().unwrap_or("{}"))
+            .consultar(&banco, &colecao, &filtro, limite, ordenacao.as_deref().unwrap_or("{}"), prazo)
             .await
     })
     .await
@@ -1967,4 +1969,14 @@ fn identificador_de_sessao() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     format!("s{:x}{:x}", agora.as_secs(), agora.subsec_nanos())
+}
+
+#[tauri::command]
+pub async fn sugerir_valores_mongo(
+    sessao_id: String, banco: String, colecao: String, campo: String, texto: String,
+    sessoes: State<'_, Sessoes>,
+) -> Resultado<Vec<String>> {
+    mongo::registrar("sugerir_valores_mongo", async {
+        sessoes.obter(&sessao_id)?.mongo()?.sugerir_valores(&banco, &colecao, &campo, &texto).await
+    }).await
 }

@@ -141,6 +141,37 @@ impl Sessao {
         Ok(colecoes)
     }
 
+    /// Busca limitada; não registra o campo nem o texto digitado nos logs.
+    pub async fn sugerir_valores(&self, banco: &str, colecao: &str, campo: &str, texto: &str) -> Resultado<Vec<String>> {
+        if campo.is_empty() || campo.starts_with('$') || campo.contains('\0') || texto.chars().count() < 2 || texto.len() > 256 {
+            return Ok(Vec::new());
+        }
+        let mut padrao = String::new();
+        for caractere in texto.chars() {
+            if r"\.^$|?*+()[]{}".contains(caractere) { padrao.push('\\'); }
+            padrao.push(caractere);
+        }
+        let mut filtro = Document::new();
+        filtro.insert(campo, doc! { "$type": "string", "$regex": padrao, "$options": "i" });
+        let etapas = vec![
+            doc! { "$match": filtro },
+            doc! { "$project": { "valor": format!("${campo}"), "_id": 0 } },
+            doc! { "$match": { "valor": { "$type": "string" }, "$expr": { "$eq": [{ "$type": "$valor" }, "string"] } } },
+            doc! { "$group": { "_id": "$valor" } },
+            doc! { "$limit": 50 },
+        ];
+        let mut cursor = self.colecao(banco, colecao)?.aggregate(etapas)
+            .max_time(Duration::from_secs(2)).await.map_err(erro_do_driver)?;
+        let mut valores = Vec::new();
+        while let Some(documento) = cursor.try_next().await.map_err(erro_do_driver)? {
+            if let Ok(valor) = documento.get_str("_id") {
+                if valor.len() <= 4096 { valores.push(valor.to_string()); }
+            }
+        }
+        valores.sort();
+        Ok(valores)
+    }
+
     pub async fn consultar(
         &self,
         banco: &str,
@@ -148,6 +179,7 @@ impl Sessao {
         filtro: &str,
         limite: u32,
         ordenacao: &str,
+        prazo: Option<Duration>,
     ) -> Resultado<Vec<Value>> {
         let filtro = ler_filtro(filtro)?;
         let ordenacao = ler_filtro(ordenacao)?;
@@ -156,13 +188,16 @@ impl Sessao {
                 return Err(Erro::novo("use 1 ou -1 na ordenação"));
             }
         }
-        let mut cursor = self
-            .colecao(banco, colecao)?
+        let colecao = self.colecao(banco, colecao)?;
+        let mut consulta = colecao
             .find(filtro)
             .sort(ordenacao)
             .limit(i64::from(limite.clamp(1, 100)))
-            .batch_size(16)
-            .max_time(PRAZO)
+            .batch_size(16);
+        if let Some(prazo) = prazo {
+            consulta = consulta.max_time(prazo);
+        }
+        let mut cursor = consulta
             .await
             .map_err(erro_do_driver)?;
         let mut documentos = Vec::new();
@@ -298,10 +333,21 @@ pub async fn registrar<T>(
     origem: &str,
     operacao: impl Future<Output = Resultado<T>>,
 ) -> Resultado<T> {
+    registrar_com_prazo(origem, Some(PRAZO), operacao).await
+}
+
+pub async fn registrar_com_prazo<T>(
+    origem: &str,
+    prazo: Option<Duration>,
+    operacao: impl Future<Output = Resultado<T>>,
+) -> Resultado<T> {
     let inicio = Instant::now();
-    let resultado = tokio::time::timeout(PRAZO, operacao)
-        .await
-        .unwrap_or_else(|_| Err(Erro::novo("tempo esgotado na operação do MongoDB")));
+    let resultado = match prazo {
+        None => operacao.await,
+        Some(duracao) => tokio::time::timeout(duracao, operacao)
+            .await
+            .unwrap_or_else(|_| Err(Erro::novo("tempo esgotado na operação do MongoDB"))),
+    };
     let ms = inicio.elapsed().as_millis();
     match &resultado {
         Ok(_) => registro::informacao(origem, format!("ok em {ms} ms")),
@@ -313,6 +359,21 @@ pub async fn registrar<T>(
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[tokio::test]
+    async fn prazo_da_consulta_pode_ser_desativado() {
+        let resultado = registrar_com_prazo("teste_mongo", None, async {
+            tokio::time::sleep(PRAZO + Duration::from_millis(50)).await;
+            Ok(42)
+        }).await;
+        assert_eq!(resultado.unwrap(), 42);
+        let expirou = registrar_com_prazo::<()>(
+            "teste_mongo",
+            Some(Duration::from_millis(5)),
+            std::future::pending(),
+        ).await;
+        assert!(expirou.is_err());
+    }
 
     #[test]
     fn extended_json_preserva_tipos_e_ordem_dos_subdocumentos() {

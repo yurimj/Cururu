@@ -128,7 +128,8 @@ export function listarColecoesMongo(sessaoId: string, banco: string): Promise<st
 }
 
 export async function consultarMongo(
-  sessaoId: string, banco: string, colecao: string, filtro: string, limite: number, ordenacao = "{}",
+  sessaoId: string, banco: string, colecao: string, filtro: string, limite: number, ordenacao: string,
+  timeoutSegundos: number,
 ): Promise<ValorJson[]> {
   const { prepararFiltroMongo, prepararOrdenacaoMongo } = await import("./filtro-mongo");
   let filtroPreparado: string;
@@ -137,7 +138,10 @@ export async function consultarMongo(
   } catch (erro) {
     throw new Error(`${t("filtro mongodb invalido")} ${mensagemDeErro(erro)}`);
   }
-  return invoke("consultar_mongo", { sessaoId, banco, colecao, filtro: filtroPreparado, limite, ordenacao: prepararOrdenacaoMongo(ordenacao) });
+  return invoke("consultar_mongo", {
+    sessaoId, banco, colecao, filtro: filtroPreparado, limite, timeoutSegundos,
+    ordenacao: prepararOrdenacaoMongo(ordenacao),
+  });
 }
 
 export interface CampoMongo { nome: string; tipos: import("./filtro-visual-mongo").TipoValor[]; }
@@ -1175,4 +1179,8 @@ export function mensagemDeErro(erro: unknown): string {
   if (typeof erro === "string") return erro;
   const detalhe = erro instanceof Error ? erro.message : String(erro);
   return t("falha interna do aplicativo", { detalhe });
+}
+
+export function sugerirValoresMongo(sessaoId: string, banco: string, colecao: string, campo: string, texto: string): Promise<string[]> {
+  return invoke("sugerir_valores_mongo", { sessaoId, banco, colecao, campo, texto });
 }

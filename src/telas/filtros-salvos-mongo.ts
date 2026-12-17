@@ -14,6 +14,7 @@ export class FiltrosSalvosMongo {
   private chave = "";
   private perfil = "";
   private selecao = 0;
+  private filtroAtual: { chave: string; nome: string } | undefined;
 
   constructor(
     private readonly obter: () => Omit<FiltroSalvo, "nome"> | null,
@@ -60,9 +61,11 @@ export class FiltrosSalvosMongo {
     this.chave = chave;
     this.salvar.disabled = !this.chave;
     if (!mudou) { this.atualizar(this.lista.value); return; }
+    this.filtroAtual = undefined;
     try {
       const padrao = this.ler().find(item => item.padrao === true);
       this.aplicar(padrao ?? { filtro: "{}", ordenacao: "{}" });
+      if (padrao) this.filtroAtual = { chave: this.chave, nome: padrao.nome };
       this.atualizar(padrao ? this.identificador(this.chave, padrao.nome) : "");
     } catch { this.avisar(t("mongo erro filtros salvos"), true); }
   }
@@ -105,7 +108,7 @@ export class FiltrosSalvosMongo {
     const selecao = ++this.selecao;
     try {
       const salvo = this.selecionado();
-      if (!salvo) { this.atualizar(); return; }
+      if (!salvo) { this.filtroAtual = undefined; this.atualizar(); return; }
       const destinoPronto = salvo.chave === this.chave
         || await this.selecionarDestino(salvo.banco, salvo.colecao);
       if (selecao !== this.selecao) return;
@@ -114,6 +117,7 @@ export class FiltrosSalvosMongo {
         return;
       }
       this.aplicar(salvo);
+      this.filtroAtual = { chave: salvo.chave, nome: salvo.nome };
       this.atualizar(this.identificador(salvo.chave, salvo.nome));
     } catch { this.avisar(t("mongo erro filtros salvos"), true); }
   }
@@ -138,7 +142,10 @@ export class FiltrosSalvosMongo {
     const chave = this.chave;
     const filtro = this.obter();
     if (!chave || !filtro) { this.avisar(t("mongo filtro salvar invalido"), true); return; }
-    const nome = await pedirTexto({ titulo: t("mongo salvar filtro"), rotulo: t("mongo nome filtro"), valor: this.selecionado()?.chave === this.chave ? this.selecionado()!.nome : "" });
+    const nomeSugerido = this.filtroAtual?.chave === chave ? this.filtroAtual.nome : "";
+    const nome = await pedirTexto({
+      titulo: t("mongo salvar filtro"), rotulo: t("mongo nome filtro"), valor: nomeSugerido,
+    });
     if (!nome || chave !== this.chave) return;
     try {
       let filtros = this.ler();
@@ -153,6 +160,7 @@ export class FiltrosSalvosMongo {
       filtros = atuais.filter(item => item.nome !== nome);
       filtros.push({ nome, ...filtro, padrao });
       localStorage.setItem(chave, JSON.stringify(filtros));
+      this.filtroAtual = { chave, nome };
       this.atualizar(this.identificador(this.chave, nome));
       this.avisar(t("mongo filtro salvo"));
     } catch { this.avisar(t("mongo erro filtros salvos"), true); }
